@@ -1,0 +1,269 @@
+import SwiftUI
+// SPDX-License-Identifier: GPL-2.0-or-later
+import TransferCore
+
+struct AddView: View {
+    let library: Library
+    @State var draft: Addition
+    @Environment(\.dismiss) private var dismiss
+    @State private var busy = false
+    @State private var newCategory = false
+    @State private var failure: String?
+    @State private var request: String?
+    @State private var tree = [PreviewNode]()
+    @State private var destination: Destination?
+
+    private var duplicate: Torrent? { draft.duplicate(in: library.torrents) }
+    private var insufficientSpace: Bool {
+        guard let selected = draft.selectedSize, let available = destination?.available else { return false }
+        return selected > available
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Image(systemName: draft.file == nil ? "link" : "doc.badge.plus")
+                    .font(.title2).foregroundStyle(.tint)
+                Text("Add Torrent").font(.title2.bold())
+                Spacer()
+            }
+            if let file = draft.file {
+                if draft.metadata == nil {
+                    Label(file.lastPathComponent, systemImage: "doc").lineLimit(1).truncationMode(.middle)
+                    if failure == nil { ProgressView().controlSize(.small) }
+                }
+            } else {
+                linkEntry
+            }
+            if let data = draft.metadata {
+                PreviewFiles(metadata: data, tree: tree, skipped: $draft.skipped)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                GridRow {
+                    Text("Save to")
+                    FolderField(path: $draft.destination)
+                }
+                GridRow {
+                    Text("")
+                    HStack(spacing: 6) {
+                        if let size = draft.selectedSize { Text("\(bytes(size)) selected") }
+                        if let available = destination?.available { Text("\(bytes(available)) available") }
+                    }.font(.caption).foregroundStyle(insufficientSpace ? Color.red : Color.secondary)
+                }
+                GridRow {
+                    Text("Name")
+                    TextField("Original name", text: $draft.name)
+                }
+                GridRow {
+                    Text("Category")
+                    Menu {
+                        Picker(
+                            "Category",
+                            selection: Binding(
+                                get: { draft.category },
+                                set: {
+                                    draft.chooseCategory(
+                                        $0, paths: library.categoryPaths,
+                                        defaultFolder: library.preferences?.savePath ?? draft.destination)
+                                }
+                            )
+                        ) {
+                            Text("Uncategorized").tag("")
+                            ForEach(library.categories, id: \.self) { Text($0).tag($0) }
+                        }.pickerStyle(.inline).labelsHidden()
+                        Divider()
+                        Button("New Category…", systemImage: "plus") { newCategory = true }
+                    } label: {
+                        Text(draft.category.isEmpty ? "Uncategorized" : draft.category).lineLimit(1)
+                    }.frame(maxWidth: 240).accessibilityLabel("Category")
+                }
+                GridRow {
+                    Text("Tags")
+                    TextField("Comma-separated tags", text: $draft.tags)
+                }
+            }
+            if let temporary = draft.temporaryFolder {
+                Label("Incomplete files in \(temporary)", systemImage: "folder.badge.clock").font(.caption)
+                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            HStack(spacing: 20) {
+                Toggle("Start torrent", isOn: $draft.start)
+                Toggle("Download sequentially", isOn: $draft.sequential)
+            }
+            if let duplicate {
+                Label("Already in your library · \(duplicate.name)", systemImage: "doc.on.doc")
+                    .foregroundStyle(.secondary).lineLimit(2)
+            } else if let error = destination?.problem ?? failure {
+                Text(error).foregroundStyle(.red).textSelection(.enabled).lineLimit(3)
+            } else if insufficientSpace {
+                Label(
+                    "Choose a larger drive or select fewer files.",
+                    systemImage: "externaldrive.badge.exclamationmark"
+                )
+                .foregroundStyle(.red)
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                if let duplicate {
+                    Button("Show Transfer") {
+                        reveal(duplicate.id)
+                        dismiss()
+                    }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Add") { submit() }.keyboardShortcut(.defaultAction)
+                        .disabled(
+                            !draft.valid || request != nil || destination == nil
+                                || destination?.problem != nil || insufficientSpace)
+                }
+            }
+        }
+        .padding(22).frame(width: 560).disabled(busy).interactiveDismissDisabled(busy)
+        .task(id: draft.destination) {
+            destination = nil
+            let path = draft.destination
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            let result = await Destination.inspect(path)
+            if !Task.isCancelled { destination = result }
+        }
+        .task(id: request) {
+            guard draft.metadata == nil && (draft.file != nil || request != nil) else { return }
+            await fetchPreview(request)
+        }
+        .sheet(isPresented: $newCategory) {
+            EditView(library: library, editor: .category) { name, folder in
+                draft.useNewCategory(name, folder: folder)
+            }
+        }
+        .onDisappear { discardPreview() }
+    }
+
+    private var linkEntry: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack {
+                TextField("Magnet link or torrent URL", text: $draft.source)
+                    .textFieldStyle(.roundedBorder)
+                    .disabled(request != nil || draft.metadata != nil)
+                    .onChange(of: draft.source) { failure = nil }
+                if request != nil {
+                    ProgressView().controlSize(.small)
+                    Button("Stop") { request = nil }
+                } else if draft.metadata != nil {
+                    Button("Change Link") { discardPreview() }
+                } else {
+                    Button("Preview Files") { request = draft.link }
+                        .disabled(!Addition.accepts(draft.link) || duplicate != nil)
+                }
+            }
+            if draft.metadata == nil {
+                Text(
+                    request != nil
+                        ? "Getting file names and sizes…"
+                        : "Preview contacts the source or peers to get file names and sizes before you add the transfer."
+                )
+                .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func fetchPreview(_ source: String?) async {
+        failure = nil
+        defer { if !Task.isCancelled { request = nil } }
+        do {
+            let data: Metadata
+            if let file = draft.file {
+                data = try await library.engine.parse(file)
+            } else if let source {
+                data = try await library.engine.preview(source: source)
+            } else {
+                return
+            }
+            let nodes = await Task.detached { PreviewNode.tree(data.info.files) }.value
+            if Task.isCancelled {
+                await library.engine.cancelPreview(data)
+                return
+            }
+            tree = nodes
+            draft.metadata = data
+            draft.skipped = Set(data.info.files.indices.filter { data.info.files[$0].priority == 0 })
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
+        }
+    }
+
+    private func discardPreview() {
+        guard let data = draft.metadata else { return }
+        Task { await library.engine.cancelPreview(data) }
+        draft.metadata = nil
+        draft.skipped = []
+        tree = []
+    }
+
+    private func reveal(_ id: String) {
+        library.section = .transfers(.all)
+        library.query = ""
+        library.selection = [id]
+    }
+
+    private func submit() {
+        busy = true
+        Task {
+            defer { busy = false }
+            do {
+                destination = await Destination.inspect(draft.destination)
+                guard destination?.problem == nil, !insufficientSpace, duplicate == nil else { return }
+                try await draft.checkStorage()
+                let id = try await library.engine.add(draft)
+                library.pendingSelection = id
+                reveal(id)
+                await library.refresh()
+                dismiss()
+            } catch { failure = error.localizedDescription }
+        }
+    }
+}
+
+private struct PreviewFiles: View {
+    let metadata: Metadata
+    let tree: [PreviewNode]
+    @Binding var skipped: Set<Int>
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Text(metadata.info.name).font(.headline).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Text("\(metadata.info.files.count - skipped.count) of \(metadata.info.files.count) files")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("All") { skipped.removeAll() }
+                Button("None") { skipped = Set(metadata.info.files.indices) }
+            }.controlSize(.small)
+            List(tree, children: \.children) { node in
+                let none = node.indices.allSatisfy(skipped.contains)
+                let partial = !none && node.indices.contains(where: skipped.contains)
+                HStack {
+                    Button {
+                        if none || partial {
+                            skipped.subtract(node.indices)
+                        } else {
+                            skipped.formUnion(node.indices)
+                        }
+                    } label: {
+                        Image(
+                            systemName: none
+                                ? "square" : partial ? "minus.square.fill" : "checkmark.square.fill"
+                        )
+                        .foregroundStyle(none ? Color.secondary : Color.accentColor)
+                    }.buttonStyle(.plain).accessibilityLabel(node.name)
+                        .accessibilityValue(none ? "Unchecked" : partial ? "Partially checked" : "Checked")
+                    Label(node.name, systemImage: node.children == nil ? "doc" : "folder")
+                        .lineLimit(1).truncationMode(.middle).help(node.name)
+                    Spacer()
+                    Text(bytes(node.size)).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }.frame(height: 145).listStyle(.bordered)
+        }
+    }
+}

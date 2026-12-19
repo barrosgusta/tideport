@@ -1,0 +1,32 @@
+name: macOS
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: brew install boost libtorrent-rasterbar
+      - name: Test native UI and loopback transfers
+        run: TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings-as-errors
+      - name: Assemble and check app
+        run: ./build.sh
+      - name: Validate drag-to-Applications installer
+        run: |
+          python3 -m venv build/dmgtools
+          source build/dmgtools/bin/activate
+          python -m pip install -r Packaging/requirements.txt
+          Tools/package-dmg.sh build/macos/Tideport.app build/macos
+          (cd build/macos && shasum -a 256 -c *.dmg.sha256)

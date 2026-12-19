@@ -1,0 +1,32 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd -P)
+app=$1
+"$root/Tools/verify-build.sh" "$app"
+command -v dmgbuild >/dev/null || { echo "Install dmgbuild as described in RELEASING.md." >&2; exit 1; }
+mkdir -p "$2"
+out=$(cd "$2" && pwd -P)
+version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+name="Tideport-$version-macOS-arm64.dmg"
+for file in "$out/$name" "$out/$name.sha256"; do
+    if [[ -e "$file" || -L "$file" ]]; then
+        echo "Refusing to overwrite $file." >&2
+        exit 1
+    fi
+done
+work=$(mktemp -d "$out/.dmg.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+export TMPDIR="$work/tmp/"
+mkdir "$TMPDIR"
+ditto --noextattr --norsrc "$app" "$work/Tideport.app"
+xcrun swift "$root/Packaging/DiskBackground.swift" "$work"
+TIDEPORT_DMG_STAGE="$work" dmgbuild -s "$root/Packaging/dmg.py" "Tideport" "$work/$name"
+sign=(codesign -s "${SIGN_IDENTITY:--}" -i io.github.barrosgusta.Tideport.dmg)
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then sign+=(--timestamp); fi
+"${sign[@]}" "$work/$name"
+"$root/Tools/verify-dmg.sh" "$work/$name" "$app"
+(cd "$work" && shasum -a 256 "$name" > "$name.sha256")
+mv "$work/$name" "$work/$name.sha256" "$out/"
+echo "Verified $out/$name"

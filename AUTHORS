@@ -1,0 +1,9 @@
+Tideport contributors
+
+The SwiftUI interface, selected Swift models, tests and Finder packaging were adapted
+from the macos-swiftui branch of Gustavo Barros da Silveira's qBittorrent fork.
+https://github.com/barrosgusta/qBittorrent/tree/6c73e249e72c5ec083dc132741a0a6906d11eda5/src/mac
+
+The transfer engine and its Objective-C++ bridge were written for Tideport.
+libtorrent is developed by Arvid Norberg and contributors.
+The app also includes OpenSSL and uses Boost headers. See the accompanying notices.
