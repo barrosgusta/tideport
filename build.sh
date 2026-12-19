@@ -62,6 +62,14 @@ sign=(codesign --force --sign "${SIGN_IDENTITY:--}")
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then sign+=(--options runtime --timestamp); fi
 for library in "$frameworks/"*.dylib; do
     chmod u+w "$library"
+    # Homebrew can also add Cellar search paths inside a poured dylib.
+    # All non-system dependencies below resolve through the app's Frameworks rpath.
+    while IFS= read -r search; do
+        install_name_tool -delete_rpath "$search" "$library"
+    done < <(otool -l "$library" | awk '/cmd LC_RPATH/ {
+        getline; getline; sub(/^ *path /,""); sub(/ \(offset .*/,"");
+        if (/^\/(opt\/homebrew|usr\/local|Volumes|Users)\//) print
+    }' | sort -u)
     install_name_tool -id "@rpath/$(basename "$library")" "$library"
     while IFS= read -r dependency; do
         test -s "$frameworks/$(basename "$dependency")"
