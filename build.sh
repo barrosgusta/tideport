@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
+trap 'echo "Packaging failed at line $LINENO ($BASH_COMMAND)" >&2' ERR
 cd "$(dirname "$0")"
 out=${1:-build/macos}
 mkdir -p "$out"
@@ -33,12 +34,26 @@ xcrun actool --output-format human-readable-text --notices --warnings --platform
 /usr/libexec/PlistBuddy -c "Merge '$work/icon.plist'" "$contents/Info.plist"
 plutil -lint "$contents/Info.plist"
 
-# The package's development rpath is unnecessary once the dylibs are embedded.
-ltroot=$(otool -l "$exe" | awk '/cmd LC_RPATH/{getline;getline;sub(/^ *path /,"");sub(/ \(offset .*/,""); if (/libtorrent-rasterbar\/lib$/)print}')
-ltname=$(otool -L "$exe" | awk '/@rpath\/libtorrent-rasterbar/{sub("@rpath/","",$1); print $1}')
-test -f "$ltroot/$ltname"
-cp -L "$ltroot/$ltname" "$frameworks/$ltname"
-install_name_tool -delete_rpath "$ltroot" "$exe"
+# A Homebrew installation can rewrite the bottle's @rpath install name
+# to an absolute path. Resolve either spelling and embed the same ABI.
+ltref=$(otool -L "$exe" | awk '/\/libtorrent-rasterbar\.[0-9.]+\.dylib /{sub(/^\t/,"");sub(/ \(compatibility.*/,"");print}')
+ltname=$(basename "$ltref")
+ltroot=$(otool -l "$exe" | awk '/cmd LC_RPATH/{getline;getline;sub(/^ *path /,"");sub(/ \(offset .*/,""); if (/\/libtorrent-rasterbar(\/[0-9._]+)?\/lib$/)print}')
+case "$ltref" in
+    @rpath/*) sourceLibrary="$ltroot/$ltname" ;;
+    /*) sourceLibrary="$ltref" ;;
+    *) otool -L "$exe"; echo "Missing libtorrent dependency" >&2; exit 1 ;;
+esac
+echo "Embedding $ltref from $sourceLibrary"
+if [[ ! -f "$sourceLibrary" ]]; then
+    otool -l "$exe" | grep -A2 LC_RPATH >&2
+    exit 1
+fi
+cp -L "$sourceLibrary" "$frameworks/$ltname"
+if [[ "$ltref" != "@rpath/$ltname" ]]; then
+    install_name_tool -change "$ltref" "@rpath/$ltname" "$exe"
+fi
+if [[ -n "$ltroot" ]]; then install_name_tool -delete_rpath "$ltroot" "$exe"; fi
 xcrun strip -S -x "$exe"
 while IFS= read -r path; do
     cp -L "$path" "$frameworks/$(basename "$path")"

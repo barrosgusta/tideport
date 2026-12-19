@@ -1,6 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 set -euo pipefail
+trap 'echo "Bundle check failed at line $LINENO ($BASH_COMMAND)" >&2' ERR
 contents="$1/Contents"
 info="$contents/Info.plist"
 exe="$contents/MacOS/Tideport"
@@ -18,7 +19,7 @@ test ! -d "$contents/PlugIns"
 metadata=$(xcrun vtool -arch arm64 -show-build "$exe")
 test "$(awk '$1=="minos" {print $2}' <<<"$metadata")" = 27.0
 test "$(awk '$1=="sdk" {print $2}' <<<"$metadata")" = "$sdk"
-otool -L "$exe" | grep -E '@rpath/libtorrent-rasterbar\.2\.1\.dylib'
+otool -L "$exe" | grep -E '@rpath/libtorrent-rasterbar\.2\.1(\.[0-9]+)?\.dylib'
 for binary in "$exe" "$contents/Frameworks/"*; do
     test "$(lipo -archs "$binary")" = arm64
     if otool -l "$binary" | grep -E ' (name|path) .*(Qt[A-Z]|libQt|/opt/homebrew/|/usr/local/|/Volumes/|/Users/)'; then
