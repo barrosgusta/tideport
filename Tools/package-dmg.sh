@@ -9,6 +9,10 @@ mkdir -p "$2"
 out=$(cd "$2" && pwd -P)
 version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+if [[ -n "${BETA_NUMBER:-}" ]]; then
+    [[ "$BETA_NUMBER" =~ ^[1-9][0-9]*$ ]] || { echo "Expected a positive beta number." >&2; exit 1; }
+    version="$version-beta.$BETA_NUMBER"
+fi
 name="Tideport-$version-macOS-arm64.dmg"
 for file in "$out/$name" "$out/$name.sha256"; do
     if [[ -e "$file" || -L "$file" ]]; then
