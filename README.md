@@ -2,7 +2,7 @@
 
 A native BitTorrent client for macOS. Preview files, choose what to download and automate new transfers with RSS and watched folders. Built with SwiftUI and libtorrent.
 
-**[Download Tideport v0.8.0-beta.2 (DMG)](https://github.com/barrosgusta/tideport/releases/download/v0.8.0-beta.2/Tideport-0.8.0-beta.2-macOS-arm64.dmg)** · [SHA-256](https://github.com/barrosgusta/tideport/releases/download/v0.8.0-beta.2/Tideport-0.8.0-beta.2-macOS-arm64.dmg.sha256) · [Release notes](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.2) · [Report an issue](https://github.com/barrosgusta/tideport/issues/new/choose)
+**[Download Tideport v0.8.0-beta.3 (DMG)](https://github.com/barrosgusta/tideport/releases/download/v0.8.0-beta.3/Tideport-0.8.0-beta.3-macOS-arm64.dmg)** · [SHA-256](https://github.com/barrosgusta/tideport/releases/download/v0.8.0-beta.3/Tideport-0.8.0-beta.3-macOS-arm64.dmg.sha256) · [Release notes](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.3) · [Report an issue](https://github.com/barrosgusta/tideport/issues/new/choose)
 
 **Pre-release** · Apple silicon · macOS 27 or later · Ad hoc signed, without Apple notarization
 
@@ -13,7 +13,7 @@ A native BitTorrent client for macOS. Preview files, choose what to download and
 
 ## Install
 
-1. Download the DMG and its checksum to the same folder. In that folder run `shasum -a 256 -c Tideport-0.8.0-beta.2-macOS-arm64.dmg.sha256`. Check for `OK`.
+1. Download the DMG and its checksum to the same folder. In that folder run `shasum -a 256 -c Tideport-0.8.0-beta.3-macOS-arm64.dmg.sha256`. Check for `OK`.
 2. Quit Tideport, including the menu bar app, before upgrading. Back up important downloads and your library.
 3. Open the DMG, drag **Tideport** to **Applications** and eject the disk image. macOS may block this pre-release. The installed app includes libtorrent and runs without Homebrew, Qt or a separate server.
 
