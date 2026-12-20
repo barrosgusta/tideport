@@ -2,7 +2,7 @@
 
 A native BitTorrent client for macOS. Preview files, choose what to download and automate new transfers with RSS and watched folders. Built with SwiftUI and libtorrent.
 
-**[Download Tideport v0.6.0 (DMG)](https://github.com/barrosgusta/tideport/releases/download/v0.6.0/Tideport-0.6.0-macOS-arm64.dmg)** · [SHA-256](https://github.com/barrosgusta/tideport/releases/download/v0.6.0/Tideport-0.6.0-macOS-arm64.dmg.sha256) · [Release notes](https://github.com/barrosgusta/tideport/releases/tag/v0.6.0) · [Report an issue](https://github.com/barrosgusta/tideport/issues/new/choose)
+**[Download Tideport v0.6.1-beta.1 (DMG)](https://github.com/barrosgusta/tideport/releases/download/v0.6.1-beta.1/Tideport-0.6.1-beta.1-macOS-arm64.dmg)** · [SHA-256](https://github.com/barrosgusta/tideport/releases/download/v0.6.1-beta.1/Tideport-0.6.1-beta.1-macOS-arm64.dmg.sha256) · [Release notes](https://github.com/barrosgusta/tideport/releases/tag/v0.6.1-beta.1) · [Report an issue](https://github.com/barrosgusta/tideport/issues/new/choose)
 
 **Pre-release** · Apple silicon · macOS 27 or later · Ad hoc signed, without Apple notarization
 
@@ -13,13 +13,13 @@ A native BitTorrent client for macOS. Preview files, choose what to download and
 
 ## Install
 
-1. Download the DMG and its checksum to the same folder. In that folder run `shasum -a 256 -c Tideport-0.6.0-macOS-arm64.dmg.sha256`. Check for `OK`.
+1. Download the DMG and its checksum to the same folder. In that folder run `shasum -a 256 -c Tideport-0.6.1-beta.1-macOS-arm64.dmg.sha256`. Check for `OK`.
 2. Quit Tideport, including the menu bar app, before upgrading. Back up important downloads and your library.
 3. Open the DMG, drag **Tideport** to **Applications** and eject the disk image. macOS may block this pre-release. The installed app includes libtorrent and runs without Homebrew, Qt or a separate server.
 
 Open a torrent file or paste a magnet link. Choose the files, destination and category before starting the transfer. Magnet previews contact peers. All screenshots use synthetic data.
 
-## New in 0.6.0 · Smart downloads and automation
+## Smart downloads and automation
 
 Open **Automation** in the sidebar. Rules start disabled. Use **Preview Matches** to check current transfers and cached feed articles without contacting peers or adding anything.
 
@@ -53,6 +53,10 @@ The first successful scan after subscription, an automatic RSS rule change or re
 - Choose **Settings → Speed** for scheduled alternative limits. Overnight windows follow the selected start days. Manual overrides last until the next boundary or restart.
 
 ### Storage and recovery
+
+**Add Torrent** refreshes free space every three seconds while active and when you return from Finder. If your selection is too large for the save, temporary or completion folder, Tideport shows how much more space you need. Free space, choose another folder or deselect files to enable **Add**.
+
+If a magnet shows **Size unknown**, use **Preview Files** to check the size before adding it. You can skip the preview, but Tideport then cannot check the full download size in advance.
 
 **Settings → Storage** reserves 512 MiB by default. Tideport samples free space during transfers, allows for data in flight and pauses affected downloads when space runs low. It resumes after space recovers. Other apps can still consume disk space between checks.
 
