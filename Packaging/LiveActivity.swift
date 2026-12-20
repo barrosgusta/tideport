@@ -6,50 +6,30 @@ import WidgetKit
 @main struct TideportActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: DownloadAttributes.self) { context in
-            let state = context.state
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Label("Tideport", systemImage: "sailboat.fill")
-                    Spacer()
-                    Text(state.count == 1 ? "1 download" : "\(state.count) downloads")
-                }.font(.caption).foregroundStyle(.secondary)
-                if context.isStale {
-                    Text("Open Tideport for current progress.").font(.callout)
-                } else {
-                    ForEach(state.rows.indices, id: \.self) { index in
-                        let row = state.rows[index]
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack {
-                                Text(row.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                                Spacer(minLength: 6)
-                                Text("\(row.percent)%").monospacedDigit().foregroundStyle(.secondary)
-                            }
-                            Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }.font(.callout)
-                    }
-                }
-            }.padding(12)
+            DownloadCard(state: context.state, stale: context.isStale)
         } dynamicIsland: { context in
             let state = context.state
+            let label = context.isStale ? "Download progress is out of date" : state.summary
+            let progress = context.isStale || state.outcome != nil ? "—" : "\(state.percent)%"
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("Tideport", systemImage: "sailboat.fill")
+                    Label("Tideport", systemImage: "sailboat.fill").accessibilityLabel("Tideport")
                 }
-                DynamicIslandExpandedRegion(.trailing) { Text("\(state.percent)%").monospacedDigit() }
+                DynamicIslandExpandedRegion(.trailing) {
+                    Text(progress).monospacedDigit().accessibilityLabel(label)
+                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if let row = state.rows.first {
-                        VStack(alignment: .leading) {
-                            Text(row.name).lineLimit(1).truncationMode(.middle)
-                            Text(row.detail).font(.caption).foregroundStyle(.secondary)
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    VStack(spacing: 6) {
+                        DownloadRows(state: state, stale: context.isStale)
+                    }.font(.callout)
                 }
             } compactLeading: {
                 Image(systemName: "arrow.down.circle.fill").foregroundStyle(.cyan)
+                    .accessibilityLabel("Tideport")
             } compactTrailing: {
-                Text("\(state.percent)%").monospacedDigit()
+                Text(progress).monospacedDigit().accessibilityLabel(label)
             } minimal: {
-                Image(systemName: "arrow.down.circle.fill")
+                Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Tideport, \(label)")
             }
         }
     }

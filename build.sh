@@ -88,10 +88,14 @@ if otool -L "$exe" | grep -F 'ActivityKit.framework/' >/dev/null; then
         plutil -insert "$key" -string "$value" "$plugin/Contents/Info.plist"
     done
     # WidgetKit extensions on macOS require the extension entry point.
-    xcrun swiftc -O -target arm64-apple-macos27.3 -swift-version 6 -warnings-as-errors \
+    widget_flags=(-O -target arm64-apple-macos27.3)
+    if [[ "${SIGN_IDENTITY:--}" == "-" ]]; then widget_flags+=(-D TIDEPORT_ADHOC); fi
+    xcrun swiftc "${widget_flags[@]}" -swift-version 6 -warnings-as-errors \
         -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
-        -module-name TideportActivity Sources/Tideport/DownloadActivity.swift Packaging/LiveActivity.swift \
+        -module-name TideportActivity Sources/Tideport/DownloadActivity.swift \
+        Packaging/DownloadCard.swift Packaging/LiveActivity.swift \
         -o "$plugin/Contents/MacOS/TideportActivity"
+    bash Tools/extract-intents.sh "$bundle"
     "${sign[@]}" --entitlements Packaging/Activity.entitlements "$plugin"
 fi
 "${sign[@]}" "$bundle"

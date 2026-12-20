@@ -64,11 +64,11 @@ import TransferCore
 @Test @MainActor func liveActivityIncludesOnlyCurrentDownloads() throws {
     let library = try sampleLibrary()
     let item = try #require(library.torrents.first)
-    let state = try #require(DownloadActivityState(library: library, hideNames: false))
+    let state = try #require(DownloadSnapshot(library: library, hideNames: false)).state
     #expect(state.count == 1 && state.percent == 73)
     #expect(state.rows.map(\.name) == [item.name])
     #expect(state.rows.first?.percent == 73)
-    let hidden = try #require(DownloadActivityState(library: library, hideNames: true))
+    let hidden = try #require(DownloadSnapshot(library: library, hideNames: true)).state
     #expect(hidden.privateMode && hidden.rows.map(\.name) == ["Download 1"])
     let data = try JSONEncoder().encode(hidden)
     #expect(data.count < 4096)
@@ -77,10 +77,10 @@ import TransferCore
         #expect(!payload.contains(field))
     }
     library.holds[item.id] = "Storage"
-    #expect(DownloadActivityState(library: library, hideNames: false) == nil)
+    #expect(DownloadSnapshot(library: library, hideNames: false) == nil)
     library.holds.removeAll()
     library.network = .unavailable("utun4")
-    #expect(DownloadActivityState(library: library, hideNames: false) == nil)
+    #expect(DownloadSnapshot(library: library, hideNames: false) == nil)
 }
 
 @Test @MainActor func privateMenuFitsAlongsideWarnings() throws {

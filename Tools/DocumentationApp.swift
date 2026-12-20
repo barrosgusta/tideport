@@ -100,29 +100,43 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
         // a second status item or reading the user's menu bar preferences.
         let libraryWindow = window
         defer { libraryWindow.close() }
-        let menu = NSHostingController(
-            rootView: MenuPanel(library: library)
-                .environment(\.locale, Locale(identifier: "en_US"))
-                .glassEffect(.regular, in: .rect(cornerRadius: 22))
-                .background(.regularMaterial, in: .rect(cornerRadius: 22))
-                .clipShape(.rect(cornerRadius: 22)))
-        let size = menu.view.fittingSize
-        menu.sizingOptions = []
-        let panel = SamplePanel(
-            contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered,
-            defer: false)
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = true
-        panel.isReleasedWhenClosed = false
-        panel.isRestorable = false
-        panel.contentViewController = menu
-        window = panel
-        window.center()
-        window.makeKeyAndOrderFront(nil)
-        libraryWindow.orderOut(nil)
-        try await pair("menu-bar", width: 300, height: ceil(size.height))
-        panel.close()
+        func capturePanel(_ name: String, width: CGFloat, content: some View) async throws {
+            let menu = NSHostingController(
+                rootView: content.frame(width: width)
+                    .environment(\.locale, Locale(identifier: "en_US"))
+                    .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                    .background(.regularMaterial, in: .rect(cornerRadius: 22))
+                    .clipShape(.rect(cornerRadius: 22)))
+            let size = menu.view.fittingSize
+            menu.sizingOptions = []
+            let panel = SamplePanel(
+                contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered,
+                defer: false)
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = true
+            panel.isReleasedWhenClosed = false
+            panel.isRestorable = false
+            panel.contentViewController = menu
+            window = panel
+            window.center()
+            window.makeKeyAndOrderFront(nil)
+            libraryWindow.orderOut(nil)
+            try await pair(name, width: width, height: ceil(size.height))
+            panel.close()
+        }
+        try await capturePanel("menu-bar", width: 300, content: MenuPanel(library: library))
+        let downloads = DownloadActivityState(
+            rows: [
+                .init(
+                    name: "Fedora Workstation Live", percent: 73, detail: "5.3 MB/s · 1m 49s remaining",
+                    paused: false, token: UUID().uuidString),
+                .init(
+                    name: "OpenStreetMap Brazil", percent: 42, detail: "Paused",
+                    paused: true, token: UUID().uuidString),
+            ], count: 2, percent: 61, privateMode: false)
+        try await capturePanel(
+            "live-activity", width: 300, content: DownloadCard(state: downloads, stale: false))
 
         preferences.networkInterface = "utun4"
         preferences.listenPort = 52100

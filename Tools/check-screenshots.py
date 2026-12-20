@@ -11,6 +11,7 @@ views = {
     "automation": (960, 700),
     "connection": (620, 664),
     "menu-bar": (300, 300),
+    "live-activity": (300, 110),
 }
 readme = Path("README.md").read_text(encoding="utf-8")
 

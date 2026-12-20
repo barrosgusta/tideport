@@ -18,6 +18,7 @@ test "$(ls -A "$contents/MacOS")" = Tideport
 binaries=("$exe" "$contents/Frameworks/"*)
 if otool -L "$exe" | grep -F 'ActivityKit.framework/' >/dev/null; then
     test "$(plutil -extract NSSupportsLiveActivities raw "$info")" = true
+    test "$(plutil -extract CFBundleURLTypes.1.CFBundleURLSchemes.0 raw "$info")" = tideport-activity
     test "$(ls -A "$contents/PlugIns")" = TideportActivity.appex
     plugin="$contents/PlugIns/TideportActivity.appex"
     plist="$plugin/Contents/Info.plist"
@@ -25,6 +26,12 @@ if otool -L "$exe" | grep -F 'ActivityKit.framework/' >/dev/null; then
     test "$(plutil -extract CFBundleIdentifier raw "$plist")" = io.github.barrosgusta.Tideport.Activity
     for key in CFBundleVersion CFBundleShortVersionString; do
         test "$(plutil -extract "$key" raw "$plist")" = "$(plutil -extract "$key" raw "$info")"
+    done
+    for bundle in "$contents" "$plugin/Contents"; do
+        metadata="$bundle/Resources/Metadata.appintents/extract.actionsdata"
+        test -s "$metadata"
+        test "$(plutil -extract actions.ControlDownloadIntent.parameters.0.name raw "$metadata")" = token
+        test "$(plutil -extract actions.ControlDownloadIntent.isDiscoverable raw "$metadata")" = false
     done
     codesign --verify --strict "$plugin"
     widget="$plugin/Contents/MacOS/TideportActivity"
