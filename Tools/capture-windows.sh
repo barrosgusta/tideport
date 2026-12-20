@@ -1,0 +1,43 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+work=$(mktemp -d "$PWD/build/capture.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+out=$(mktemp -d "$PWD/build/screenshots.XXXXXXXX")
+cp -R Sources Tests Package.swift "$work/"
+if [[ -d .deps ]]; then ln -s "$PWD/.deps" "$work/.deps"; fi
+cp Tools/DocumentationApp.swift "$work/Sources/Tideport/TideportApp.swift"
+cp Tests/TideportTests/SampleLibrary.swift "$work/Sources/Tideport/"
+args=(--package-path "$work" -Xswiftc -DDOCUMENTATION_APP -Xswiftc -warnings-as-errors)
+swift build "${args[@]}" --product Tideport
+app="$work/Tideport Samples.app"
+mkdir -p "$app/Contents/MacOS"
+cp "$(swift build "${args[@]}" --show-bin-path)/Tideport" "$app/Contents/MacOS/"
+plutil -create xml1 "$app/Contents/Info.plist"
+plutil -insert CFBundleIdentifier -string io.github.barrosgusta.Tideport.Samples "$app/Contents/Info.plist"
+plutil -insert CFBundleExecutable -string Tideport "$app/Contents/Info.plist"
+plutil -insert CFBundlePackageType -string APPL "$app/Contents/Info.plist"
+codesign --force --sign - "$app"
+open -n -W "$app" --args "$out" -ApplePersistenceIgnoreState YES -AppleLanguages '(en)' -AppleLocale en_US &
+launcher=$!
+sleep 1
+osascript -e 'tell application id "io.github.barrosgusta.Tideport.Samples" to activate'
+while kill -0 "$launcher" 2>/dev/null; do
+    for request in "$out"/*.png.window; do
+        if [[ -f "$request" ]]; then
+            window_id=$(cat "$request")
+            [[ "$window_id" =~ ^[1-9][0-9]*$ ]]
+            /usr/sbin/screencapture -x -t png -l "$window_id" "${request%.window}"
+            rm "$request"
+        fi
+    done
+    sleep 0.1
+done
+wait "$launcher"
+if [[ -e "$out/error.txt" ]]; then cat "$out/error.txt" >&2; exit 1; fi
+for image in "$out"/{transfers,transfers-narrow,automation}-{light,dark}.png; do
+    test -s "$image"
+done
+echo "Review captures in $out"
