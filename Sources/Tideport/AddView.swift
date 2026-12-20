@@ -14,6 +14,11 @@ struct AddView: View {
     @State private var tree = [PreviewNode]()
     @State private var readings = [String: Destination]()
 
+    private var urlBlocked: Bool {
+        library.preferences?.networkInterface != nil && draft.file == nil && draft.metadata == nil
+            && Addition.accepts(draft.link) && !draft.link.lowercased().hasPrefix("magnet:")
+    }
+
     private var duplicate: Torrent? { draft.duplicate(in: library.torrents) }
     private var checked: Bool { draft.storagePaths.allSatisfy { readings[$0] != nil } }
     private var storageProblem: String? { checked ? draft.storageProblem(in: readings) : nil }
@@ -146,7 +151,8 @@ struct AddView: View {
                     }.keyboardShortcut(.defaultAction)
                 } else {
                     Button("Add") { submit() }.keyboardShortcut(.defaultAction)
-                        .disabled(!draft.valid || request != nil || !checked || storageProblem != nil)
+                        .disabled(
+                            urlBlocked || !draft.valid || request != nil || !checked || storageProblem != nil)
                 }
             }
         }
@@ -178,10 +184,22 @@ struct AddView: View {
                     if draft.appliedRules.isEmpty { Button("Change Link") { discardPreview() } }
                 } else {
                     Button("Preview Files") { request = draft.link }
-                        .disabled(!Addition.accepts(draft.link) || duplicate != nil || draft.metadata != nil)
+                        .disabled(
+                            urlBlocked || library.network.blocked || !Addition.accepts(draft.link)
+                                || duplicate != nil)
                 }
             }
-            if draft.metadata == nil {
+            if urlBlocked {
+                Text(
+                    "URL downloads are off while an interface is selected. Open a torrent file or paste a magnet link."
+                )
+                .font(.caption).foregroundStyle(.secondary)
+            } else if library.network.blocked {
+                Text(
+                    "Transfers are paused. You can add this torrent now and resume on the selected interface later."
+                )
+                .font(.caption).foregroundStyle(.secondary)
+            } else if draft.metadata == nil {
                 Text(
                     request != nil
                         ? "Getting file names and sizes…"

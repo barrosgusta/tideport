@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import AppKit
+import Network
 import SwiftUI
 import TransferCore
 import UniformTypeIdentifiers
@@ -106,6 +107,24 @@ final class Library {
     var notice: String?
     var showSpeeds = false
     var stats: TransferStats?
+    var network = NetworkStatus.automatic
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+
+    // Path events also arrive when the main window is closed. Regular snapshots
+    // recheck non-default interfaces that may not change the system route.
+    private func watchNetwork(_ enabled: Bool) {
+        if !enabled {
+            pathMonitor?.cancel()
+            pathMonitor = nil
+        } else if pathMonitor == nil && !shuttingDown {
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { [weak self] _ in
+                Task { @MainActor in await self?.refresh() }
+            }
+            pathMonitor = monitor
+            monitor.start(queue: DispatchQueue(label: "Tideport.network"))
+        }
+    }
     var alternate = false
     var categories: [String] = []
     var section: SectionChoice? = .transfers(.all) { didSet { rebuildVisible() } }
@@ -159,7 +178,7 @@ final class Library {
                 } else if self.reconnectAttempts <= 3 && Date.now >= self.nextRetry {
                     await self.connect()
                 }
-                let seconds = self.ready && !NSApp.isActive ? 5 : 1
+                let seconds = self.ready && !NSApp.isActive && self.network == .automatic ? 5 : 1
                 do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             }
         }
@@ -167,6 +186,7 @@ final class Library {
 
     @discardableResult func shutdown() async -> String? {
         shuttingDown = true
+        watchNetwork(false)
         feedMonitor?.cancel()
         feedMonitor = nil
         watcher?.cancel()
@@ -181,6 +201,7 @@ final class Library {
     private func disconnected(_ error: Error) async {
         guard !shuttingDown else { return }
         ready = false
+        watchNetwork(false)
         desktop.stop()
         failure = error.localizedDescription
         reconnectAttempts += 1
@@ -277,6 +298,8 @@ final class Library {
             categoryPaths = snapshot.categoryPaths
             categories = snapshot.categories
         }
+        if network != snapshot.network { network = snapshot.network }
+        watchNetwork(network != .automatic)
         if stats != snapshot.stats { stats = snapshot.stats }
         if alternate != snapshot.alternate { alternate = snapshot.alternate }
         let updateDesktop = snapshot.rows != nil || lowSpace != snapshot.lowSpace || holds != snapshot.holds

@@ -179,6 +179,11 @@ struct LibraryView: View {
 
     private var transfers: some View {
         VStack(spacing: 0) {
+            if library.network.blocked {
+                NetworkNotice(library: library)
+                    .padding(.horizontal, 14).padding(.vertical, 10).background(.bar)
+                Divider()
+            }
             if !library.recovery.isEmpty && library.section != .recovery {
                 HStack {
                     Label("\(library.recovery.count) to recover", systemImage: "exclamationmark.triangle")
@@ -373,6 +378,7 @@ struct TransferTable: View {
 
 extension Torrent {
     var symbol: String {
+        if state == "networkHold" { return "pause.circle.fill" }
         if failed { return "exclamationmark.triangle.fill" }
         if stopped { return complete ? "checkmark.circle.fill" : "stop.circle" }
         if state.hasPrefix("queued") { return "clock.fill" }
@@ -381,6 +387,7 @@ extension Torrent {
         return complete ? "arrow.up.circle.fill" : "arrow.down.circle.fill"
     }
     var tint: Color {
+        if state == "networkHold" { return .orange }
         if failed { return .red }
         if state.hasPrefix("checking") || state == "moving" { return .purple }
         if state.hasPrefix("queued") || state == "stalledDL" { return .orange }
@@ -399,8 +406,13 @@ struct StatusBar: View {
         ViewThatFits(in: .horizontal) {
             if let stats = library.stats {
                 HStack(spacing: 12) {
-                    Label(stats.connectionStatus.capitalized, systemImage: "network")
-                        .help("DHT nodes · \(stats.dhtNodes)")
+                    if case .bound(let name) = library.network {
+                        Label("\(stats.connectionStatus) · \(name)", systemImage: "network")
+                            .help("DHT nodes · \(stats.dhtNodes)")
+                    } else {
+                        Label(stats.connectionStatus.capitalized, systemImage: "network")
+                            .help("DHT nodes · \(stats.dhtNodes)")
+                    }
                     Text(library.torrents.count == 1 ? "1 transfer" : "\(library.torrents.count) transfers")
                     Spacer(minLength: 0)
                     Button("Transfer Speeds", systemImage: "chart.xyaxis.line") {

@@ -221,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
 
-        Settings { PreferencesView(library: library) }
+        Settings { PreferencesView(library: library) }.windowToolbarStyle(.expanded)
         MenuBarExtra("Tideport", systemImage: "arrow.up.arrow.down.circle", isInserted: $background) {
             MenuPanel(library: library)
         }.menuBarExtraStyle(.window)
