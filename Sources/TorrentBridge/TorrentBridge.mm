@@ -121,7 +121,7 @@ static NSArray<TPFile *> *list(lt::torrent_info const& info, TransferHandle cons
 
 static Settings configuration(Options opts, bool local) {
     Settings s;
-    s.set_str(Settings::user_agent, "Tideport/0.6.0");
+    s.set_str(Settings::user_agent, "Tideport/0.6.1");
     auto port = std::to_string(opts[@"port"].intValue);
     s.set_str(Settings::listen_interfaces, local ? "127.0.0.1:0" : "0.0.0.0:" + port + ",[::]:" + port);
     if (local) {
