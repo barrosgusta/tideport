@@ -232,6 +232,7 @@ struct LibraryView: View {
 struct TransferTable: View {
     @Bindable var library: Library
     @State private var compact = false
+    private static let compactRowHeight: CGFloat = 60
     @AppStorage("transferColumns") private var columns = TableColumnCustomization<Torrent>()
 
     var body: some View {
@@ -250,15 +251,22 @@ struct TransferTable: View {
                             }
                             TransferProgress(torrent: torrent)
                             ViewThatFits(in: .horizontal) {
-                                details(torrent, showSize: true)
-                                details(torrent, showSize: false)
+                                details(torrent, showSize: true, showCategory: true)
+                                details(torrent, showSize: false, showCategory: true)
+                                details(torrent, showSize: false, showCategory: false)
                                 Text(status(torrent))
                             }
                             .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    }.padding(.vertical, 5)
-                }.listStyle(.inset)
+                    }
+                    .frame(minHeight: Self.compactRowHeight)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 6, bottom: 0, trailing: 6))
+                }
+                .listStyle(.inset)
+                // Back new rows with the full compact height even before the
+                // first sizing pass, when selection moves to an inserted item.
+                .environment(\.defaultMinListRowHeight, Self.compactRowHeight)
             } else {
                 Table(
                     visible, selection: $library.selection, sortOrder: $library.sortOrder,
@@ -270,7 +278,8 @@ struct TransferTable: View {
                                 .font(.title3).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(torrent.name).lineLimit(1).truncationMode(.middle).help(torrent.name)
-                                Text(status(torrent)).font(.caption).foregroundStyle(torrent.tint)
+                                statusLine(torrent, showCategory: columns[visibility: "category"] != .visible)
+                                    .font(.caption).lineLimit(1)
                             }
                         }.padding(.vertical, 6)
                     }.width(min: 165, ideal: 250).customizationID("name")
@@ -361,9 +370,22 @@ struct TransferTable: View {
             ? "Waiting for drive" : (library.holds[torrent.id] ?? torrent.status)
     }
 
-    private func details(_ torrent: Torrent, showSize: Bool) -> some View {
+    private func statusLine(_ torrent: Torrent, showCategory: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(status(torrent)).foregroundStyle(torrent.tint).layoutPriority(1)
+            if showCategory && !torrent.category.isEmpty {
+                Label(torrent.category, systemImage: "folder")
+                    .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: compact ? 116 : nil, alignment: .leading)
+                    .fixedSize(horizontal: compact, vertical: false)
+                    .help(torrent.category)
+            }
+        }
+    }
+
+    private func details(_ torrent: Torrent, showSize: Bool, showCategory: Bool) -> some View {
         HStack {
-            Text(status(torrent)).foregroundStyle(torrent.tint)
+            statusLine(torrent, showCategory: showCategory)
             if showSize { Text(bytes(torrent.size)) }
             Spacer(minLength: 0)
             if torrent.dlspeed > 0 {

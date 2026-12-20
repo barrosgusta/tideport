@@ -15,12 +15,30 @@ test "$(plutil -extract CFBundleIdentifier raw "$info")" = io.github.barrosgusta
 test -s "$contents/Resources/Assets.car"
 test -s "$contents/Resources/Tideport.icns"
 test "$(ls -A "$contents/MacOS")" = Tideport
-test ! -d "$contents/PlugIns"
+binaries=("$exe" "$contents/Frameworks/"*)
+if otool -L "$exe" | grep -F 'ActivityKit.framework/' >/dev/null; then
+    test "$(plutil -extract NSSupportsLiveActivities raw "$info")" = true
+    test "$(ls -A "$contents/PlugIns")" = TideportActivity.appex
+    plugin="$contents/PlugIns/TideportActivity.appex"
+    plist="$plugin/Contents/Info.plist"
+    test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$plist")" = com.apple.widgetkit-extension
+    test "$(plutil -extract CFBundleIdentifier raw "$plist")" = io.github.barrosgusta.Tideport.Activity
+    for key in CFBundleVersion CFBundleShortVersionString; do
+        test "$(plutil -extract "$key" raw "$plist")" = "$(plutil -extract "$key" raw "$info")"
+    done
+    codesign --verify --strict "$plugin"
+    widget="$plugin/Contents/MacOS/TideportActivity"
+    test "$(xcrun vtool -arch arm64 -show-build "$widget" | awk '$1=="minos" {print $2}')" = 27.3
+    otool -l "$exe" | awk '$1=="cmd" {cmd=$2} /ActivityKit.framework/ && cmd=="LC_LOAD_WEAK_DYLIB" {found=1} END {exit !found}'
+    binaries+=("$widget")
+else
+    test ! -d "$contents/PlugIns"
+fi
 metadata=$(xcrun vtool -arch arm64 -show-build "$exe")
 test "$(awk '$1=="minos" {print $2}' <<<"$metadata")" = 27.0
 test "$(awk '$1=="sdk" {print $2}' <<<"$metadata")" = "$sdk"
 otool -L "$exe" | grep -E '@rpath/libtorrent-rasterbar\.2\.1(\.[0-9]+)?\.dylib'
-for binary in "$exe" "$contents/Frameworks/"*; do
+for binary in "${binaries[@]}"; do
     test "$(lipo -archs "$binary")" = arm64
     if otool -l "$binary" | grep -E ' (name|path) .*(Qt[A-Z]|libQt|/opt/homebrew/|/usr/local/|/Volumes/|/Users/)'; then
         echo "Unexpected runtime dependency in $binary" >&2

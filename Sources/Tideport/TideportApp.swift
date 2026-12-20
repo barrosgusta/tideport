@@ -15,8 +15,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
     }
+    weak var transfersWindow: NSWindow?
+
+    func presentTransfers(using openWindow: OpenWindowAction) {
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+        if NSApp.isHidden { NSApp.unhide(nil) }
+        if let window = transfersWindow, window.isVisible || window.isMiniaturized {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            openWindow(id: "transfers")
+        }
+        NSApp.activate()
+        // Menu tracking can restore focus to the previously active window
+        // after the action returns. Finish ordering on the next run loop.
+        DispatchQueue.main.async { [weak self] in
+            guard let window = self?.transfersWindow, window.isVisible else { return }
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            self?.activateIfNeeded(window)
+        }
+    }
+
+    private var activating = false
+
+    // After a transition out of accessory mode the previously active app
+    // can keep focus. Ask Launch Services to activate this running bundle.
+    private func activateIfNeeded(_ window: NSWindow) {
+        guard !NSApp.isActive, !activating, library?.shuttingDown == false,
+            let url = NSRunningApplication.current.bundleURL, url.pathExtension == "app"
+        else { return }
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = false
+        config.activates = true
+        config.promptsUserIfNeeded = false
+        activating = true
+        NSWorkspace.shared.openApplication(at: url, configuration: config) {
+            [weak self, weak window] app, _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.activating = false
+                if app?.processIdentifier == ProcessInfo.processInfo.processIdentifier, let window,
+                    window.isVisible
+                {
+                    window.makeKeyAndOrderFront(nil)
+                }
+            }
+        }
+    }
+
     private var pendingOpen = false
     private var transfersOpen = false
+    private var settingsOpen = false
+
+    func settingsVisibility(_ visible: Bool) {
+        settingsOpen = visible
+        updateDock()
+    }
 
     func updateDock(windowOpen: Bool? = nil) {
         if let windowOpen { transfersOpen = windowOpen }
@@ -24,18 +79,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let policy = Self.dockPolicy(
             background: defaults.bool(forKey: "backgroundTransfers"),
             hideDock: defaults.bool(forKey: "hideDockWhenClosed"),
-            windowOpen: transfersOpen)
+            windowOpen: transfersOpen, settingsOpen: settingsOpen)
         if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
     }
 
-    static func dockPolicy(background: Bool, hideDock: Bool, windowOpen: Bool)
+    static func dockPolicy(background: Bool, hideDock: Bool, windowOpen: Bool, settingsOpen: Bool = false)
         -> NSApplication.ActivationPolicy
     {
-        background && hideDock && !windowOpen ? .accessory : .regular
+        background && hideDock && !windowOpen && !settingsOpen ? .accessory : .regular
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        guard !transfersOpen, let showWindow else { return true }
+        guard !activating else { return false }
+        guard let showWindow else { return true }
         showWindow()
         return false
     }
@@ -161,7 +217,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let library else { return .terminateNow }
         Task {
-            if let failure = await library.shutdown() {
+            let failure = await library.shutdown()
+            await LiveDownloads.stop()
+            if let failure {
                 let alert = NSAlert()
                 alert.messageText = "Couldn’t save all transfer progress"
                 alert.informativeText =
@@ -174,16 +232,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 }
 
+private struct TransferWindowReader: NSViewRepresentable {
+    let delegate: AppDelegate
+    final class Anchor: NSView {
+        weak var owner: AppDelegate?
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let window { owner?.transfersWindow = window }
+        }
+    }
+    func makeNSView(context: Context) -> Anchor {
+        let view = Anchor()
+        view.owner = delegate
+        return view
+    }
+    func updateNSView(_ view: Anchor, context: Context) {}
+}
+
 @main struct TideportApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var library = Library()
     @AppStorage("backgroundTransfers") private var background = false
     @AppStorage("hideDockWhenClosed") private var hideDock = false
     @AppStorage("hideTransferNames") private var hideNames = false
+    @AppStorage("showLiveDownloads") private var live = false
     @AppStorage("menuBarSpeeds") private var menuSpeeds = false
     @AppStorage("inspector") private var inspecting = false
     @AppStorage("noticeShown") private var accepted = false
     @Environment(\.openWindow) private var openWindow
+
+    private var liveState: DownloadActivityState? {
+        guard accepted, background, live, LiveDownloads.supported else { return nil }
+        return DownloadActivityState(library: library, hideNames: hideNames)
+    }
 
     var body: some Scene {
         Window("Tideport", id: "transfers") {
@@ -208,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 }
             }
             .frame(minWidth: LibraryView.minimumWindowWidth, minHeight: 520)
+            .background(TransferWindowReader(delegate: delegate))
             .onAppear { delegate.updateDock(windowOpen: true) }
             .onDisappear { delegate.updateDock(windowOpen: false) }
             .onOpenURL { url in
@@ -219,15 +301,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         .restorationBehavior(accepted && background ? .disabled : .automatic)
         .onChange(of: accepted, initial: true) {
             delegate.library = library
-            delegate.showWindow = { [openWindow] in showTransfers(using: openWindow) }
+            let controller = delegate
+            delegate.showWindow = { [weak controller, openWindow] in
+                controller?.presentTransfers(using: openWindow)
+            }
             if accepted { library.startMonitoring() }
         }
         .onChange(of: library.ready) { delegate.deliverPendingNotification() }
-        .onChange(of: hideDock) { delegate.updateDock() }
-        .onChange(of: background) {
-            delegate.updateDock()
-            if !background { delegate.showWindow?() }
+        .onChange(of: liveState, initial: true) { _, state in
+            if accepted { LiveDownloads.submit(state) }
         }
+        .onChange(of: hideDock) { delegate.updateDock() }
+        // Keep the user's Settings window and any unsaved edits in front.
+        // Returning to regular Dock mode already gives access to Transfers.
+        .onChange(of: background) { delegate.updateDock() }
         .defaultSize(width: 1140, height: 774)
         .windowResizability(.contentMinSize)
         .commands {
@@ -276,9 +363,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             }
         }
 
-        Settings { PreferencesView(library: library) }.windowToolbarStyle(.expanded)
+        Settings {
+            PreferencesView(library: library)
+                .onAppear { delegate.settingsVisibility(true) }
+                .onDisappear { delegate.settingsVisibility(false) }
+        }.windowToolbarStyle(.expanded)
         MenuBarExtra(isInserted: $background) {
-            MenuPanel(library: library, hideNames: hideNames)
+            MenuPanel(library: library, hideNames: hideNames) { delegate.showWindow?() }
         } label: {
             let status = MenuBarStatus(library: library, showSpeeds: menuSpeeds)
             Image(systemName: status.symbol).accessibilityLabel("Tideport")

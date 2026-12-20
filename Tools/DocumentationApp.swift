@@ -104,6 +104,7 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
             rootView: MenuPanel(library: library)
                 .environment(\.locale, Locale(identifier: "en_US"))
                 .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                .background(.regularMaterial, in: .rect(cornerRadius: 22))
                 .clipShape(.rect(cornerRadius: 22)))
         let size = menu.view.fittingSize
         menu.sizingOptions = []
@@ -120,7 +121,7 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         libraryWindow.orderOut(nil)
-        try await pair("menu-bar", width: 342, height: ceil(size.height))
+        try await pair("menu-bar", width: 300, height: ceil(size.height))
         panel.close()
 
         preferences.networkInterface = "utun4"

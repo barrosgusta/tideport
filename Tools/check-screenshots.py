@@ -10,7 +10,7 @@ views = {
     "transfers-narrow": (770, 700),
     "automation": (960, 700),
     "connection": (620, 664),
-    "menu-bar": (342, 388),
+    "menu-bar": (300, 300),
 }
 readme = Path("README.md").read_text(encoding="utf-8")
 

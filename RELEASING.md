@@ -23,6 +23,8 @@ BETA_NUMBER=1 Tools/package-dmg.sh "$out/Tideport.app" "$out"
 
 The scripts verify the Apple silicon architecture, bundled libraries, signatures, read-only mounted image, Finder icon placement, Applications link and a copy of the app. Open the DMG in Finder. Check that the instructions, both icon labels and the platform note fit without scrolling when the tab, path and status bars are visible. Verify the copied app in an isolated account. Check drag to Applications, launch, quit and relaunch. Exercise upgrades using copies of older profiles, local transfers and recovery. Check both appearances, resizing and keyboard access.
 
+Use Xcode 27.3 or newer for published builds with Live Activities. Verify that the application includes `Contents/PlugIns/TideportActivity.appex` and that the host weak-links ActivityKit. Test an active download, privacy changes and dismissal on macOS 27.3 or later. Verify the persistent menu on older systems.
+
 Default builds are ad hoc signed. Explicitly mark these as unnotarized pre-releases. For stable builds, omit `BETA_NUMBER`, export the Developer ID `SIGN_IDENTITY` for both scripts, and complete notarization and stapling separately. Verify the final ticket, signature, Gatekeeper acceptance and mounted copy. Recompute the checksum after any change to the DMG, including stapling. Keep signing material outside Git.
 
 ## Publish and verify

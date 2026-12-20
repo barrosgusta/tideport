@@ -18,7 +18,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Lint Swift sources
-        run: swift format lint -r --strict --configuration .swift-format Sources Tests Tools
+        run: swift format lint -r --strict --configuration .swift-format Sources Tests Tools Packaging
       - name: Install dependencies
         run: brew install boost libtorrent-rasterbar
       - name: Test native UI and loopback transfers

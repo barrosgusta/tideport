@@ -5,7 +5,7 @@ import TransferCore
 struct MenuPanel: View {
     let library: Library
     var hideNames = false
-    @Environment(\.openWindow) private var openWindow
+    var openTransfers: @MainActor () -> Void = {}
     @Environment(\.dismiss) private var dismiss
     @State private var expanded = false
 
@@ -16,20 +16,20 @@ struct MenuPanel: View {
 
     var body: some View {
         let activity = MenuActivity(library.torrents, holds: library.holds, blocked: library.network.blocked)
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
-                Image(systemName: "sailboat.fill").font(.title3).accessibilityHidden(true)
-                Text("Tideport").font(.headline)
+                Image(systemName: "sailboat.fill").font(.body).accessibilityHidden(true)
+                Text("Tideport").font(.callout)
                 Spacer()
                 if library.ready {
                     Text("\(activity.active.count) active").font(.callout).foregroundStyle(.secondary)
                 }
-                Menu("More", systemImage: "ellipsis.circle") { commands }
+                Menu("More", systemImage: "ellipsis") { commands }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly)
                     .fixedSize().help("More actions and settings")
-            }
+            }.foregroundStyle(.secondary)
             if let stats = library.stats, library.ready {
-                HStack(spacing: 16) {
+                HStack(spacing: 14) {
                     Label(rate(stats.dlInfoSpeed), systemImage: "arrow.down")
                         .accessibilityLabel("Download \(rate(stats.dlInfoSpeed))")
                     Label(rate(stats.upInfoSpeed), systemImage: "arrow.up")
@@ -59,7 +59,6 @@ struct MenuPanel: View {
                         library.section = .recovery
                     }
                 }
-                Divider()
                 if library.torrents.isEmpty {
                     Text("No transfers").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(
                         .vertical, 6)
@@ -94,16 +93,19 @@ struct MenuPanel: View {
                 )
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            Divider()
             HStack {
                 Button("Add Torrent…", systemImage: "plus") {
                     show()
                     library.openFiles()
                 }.disabled(!canAdd)
                 Spacer()
-                Button("Show Transfers") { show() }
-            }
-        }.padding(16).frame(width: 342)
+                Button("Show Transfers") {
+                    library.section = .transfers(.all)
+                    library.query = ""
+                    show()
+                }.keyboardShortcut("0", modifiers: .command)
+            }.buttonStyle(.borderless).font(.callout).padding(.top, 3)
+        }.padding(.horizontal, 14).padding(.vertical, 12).frame(width: 300)
     }
 
     private func issue(_ text: String, symbol: String, action: @escaping () -> Void) -> some View {
@@ -122,7 +124,7 @@ struct MenuPanel: View {
                 LazyVStack(spacing: 10) {
                     ForEach(entries) { entry in row(entry) }
                 }
-            }.frame(height: CGFloat(limit * 66 - 8))
+            }.frame(height: CGFloat(limit * 60 - 8))
         } else {
             VStack(spacing: 10) {
                 ForEach(entries) { entry in row(entry) }
@@ -168,14 +170,8 @@ struct MenuPanel: View {
 
     private func show() {
         dismiss()
-        showTransfers(using: openWindow)
+        openTransfers()
     }
-}
-
-@MainActor func showTransfers(using openWindow: OpenWindowAction) {
-    if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
-    openWindow(id: "transfers")
-    NSApp.activate()
 }
 
 private struct MenuTransferRow: View {
@@ -209,13 +205,13 @@ private struct MenuTransferRow: View {
                 } else {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack {
-                            Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                            Text(title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 4)
                             Text(item.progress, format: .percent.precision(.fractionLength(0)))
                                 .monospacedDigit().foregroundStyle(.secondary)
                         }
                         TransferProgress(torrent: item)
-                        Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }.contentShape(Rectangle())
                 }
             }.buttonStyle(.plain).focused($focused, equals: .transfer)
@@ -224,7 +220,7 @@ private struct MenuTransferRow: View {
                     .transition(.opacity)
             }
         }
-        .frame(height: recent ? 20 : 56)
+        .frame(height: recent ? 18 : 50)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu { actions }
