@@ -120,7 +120,7 @@ static NSArray<TPFile *> *list(lt::torrent_info const& info, TransferHandle cons
 
 static Settings configuration(Options opts, bool local) {
     Settings s;
-    s.set_str(Settings::user_agent, "Tideport/0.4.0");
+    s.set_str(Settings::user_agent, "Tideport/0.5.0");
     auto port = std::to_string(opts[@"port"].intValue);
     s.set_str(Settings::listen_interfaces, local ? "127.0.0.1:0" : "0.0.0.0:" + port + ",[::]:" + port);
     if (local) {
@@ -250,8 +250,13 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
 - (void)save:(lt::add_torrent_params const&)p key:(NSString *)key {
     auto bytes = lt::write_resume_data_buf(p);
     NSError *problem = nil;
-    if (![[NSData dataWithBytes:bytes.data() length:bytes.size()] writeToURL:[self file:key]
-        options:NSDataWritingAtomic error:&problem]) throw std::runtime_error(problem.localizedDescription.UTF8String);
+    auto data = [NSData dataWithBytes:bytes.data() length:bytes.size()];
+    auto url = [self file:key];
+    if (![data writeToURL:url options:NSDataWritingAtomic error:&problem])
+        throw std::runtime_error(problem.localizedDescription.UTF8String);
+    // Keep the last completed checkpoint independently readable if the main file is damaged.
+    if (![data writeToURL:[url URLByAppendingPathExtension:@"backup"] options:NSDataWritingAtomic error:&problem])
+        [messages addObject:problem.localizedDescription];
 }
 - (void)insert:(lt::add_torrent_params&)p key:(NSString *)key initial:(BOOL)initial {
     std::string id = key.UTF8String;
@@ -299,14 +304,25 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
         return YES;
     } TP_CATCH(NO)
 }
-- (BOOL)restore:(NSString *)key error:(NSError **)error {
+- (NSNumber *)restore:(NSString *)key data:(NSData *)bytes directory:(NSString *)path
+    paused:(BOOL)paused repair:(BOOL)repair error:(NSError **)error {
     try {
-        NSData *bytes = [NSData dataWithContentsOfURL:[self file:key] options:0 error:error];
-        if (!bytes) return NO;
         auto p = lt::read_resume_data({static_cast<char const*>(bytes.bytes), ptrdiff_t(bytes.length)});
-        [self insert:p key:key initial:NO];
-        return YES;
-    } TP_CATCH(NO)
+        auto hashes = p.ti ? p.ti->info_hashes() : p.info_hashes;
+        std::ostringstream v1, v2;
+        if (hashes.has_v1()) v1 << hashes.v1;
+        if (hashes.has_v2()) v2 << hashes.v2;
+        if (key.UTF8String != v1.str() && key.UTF8String != v2.str())
+            throw std::runtime_error("The resume file belongs to another torrent.");
+        bool running = !(p.flags & flags::paused) || bool(p.flags & flags::auto_managed);
+        if (paused || repair) {
+            p.flags |= flags::paused;
+            p.flags &= ~flags::auto_managed;
+        }
+        if (repair) p.save_path = path.fileSystemRepresentation;
+        [self insert:p key:key initial:repair];
+        return @(running);
+    } TP_CATCH(nil)
 }
 - (BOOL)remove:(NSString *)key deleteFiles:(BOOL)files error:(NSError **)error {
     try {
@@ -318,7 +334,9 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
         handles.erase(key.UTF8String);
         keys.erase(h);
         [updates removeObjectForKey:key];
-        [[NSFileManager defaultManager] removeItemAtURL:[self file:key] error:nullptr];
+        auto url = [self file:key];
+        [[NSFileManager defaultManager] removeItemAtURL:url error:nullptr];
+        [[NSFileManager defaultManager] removeItemAtURL:[url URLByAppendingPathExtension:@"backup"] error:nullptr];
         return YES;
     } TP_CATCH(NO)
 }

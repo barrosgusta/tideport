@@ -117,6 +117,7 @@ final class Storage {
     var issues = [UUID: String]()
     var failure: String?
     var folders: [WatchFolder] { state.folders }
+    var knownDrives: [String: [String: String]] { state.recovery.holds.mapValues(\.volumes) }
     var waiting: Int { state.recovery.holds.count }
     private var readable = true
 

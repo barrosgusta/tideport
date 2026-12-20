@@ -90,7 +90,7 @@ private struct TorrentInspector: View {
             }
             Section("Save location") {
                 Text(item.savePath).textSelection(.enabled)
-                Button("Show in Finder", systemImage: "folder") { item.reveal() }
+                FinderActions(library: library, item: item)
             }
         }.formStyle(.grouped)
     }
@@ -118,6 +118,7 @@ private struct TorrentInspector: View {
                 }.font(.caption)
                 ProgressView(value: max(0, min(1, file.progress)))
             }.padding(.vertical, 4)
+                .contextMenu { FinderActions(library: library, item: item, file: file) }
         }.overlay { if files.isEmpty { Text("Waiting for metadata").foregroundStyle(.secondary) } }
     }
 

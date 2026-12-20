@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 // SPDX-License-Identifier: GPL-2.0-or-later
 import TransferCore
@@ -67,6 +68,8 @@ struct LibraryView: View {
                     }
                 }
                 Section("Tools") {
+                    Label("Recovery", systemImage: "clock.arrow.circlepath")
+                        .badge(library.recovery.count).tag(SectionChoice.recovery)
                     Label("RSS Feeds", systemImage: "dot.radiowaves.left.and.right").tag(SectionChoice.feeds)
                     Label("Execution Log", systemImage: "list.bullet.rectangle").tag(SectionChoice.log)
                 }
@@ -91,6 +94,7 @@ struct LibraryView: View {
             library.receive(urls)
             return !urls.isEmpty
         }
+        .quickLookPreview($library.previewURL)
         .sheet(item: $library.addition, onDismiss: library.presentNext) { item in
             AddView(library: library, draft: item)
         }
@@ -151,6 +155,24 @@ struct LibraryView: View {
 
     private var transfers: some View {
         VStack(spacing: 0) {
+            if !library.recovery.isEmpty && library.section != .recovery {
+                HStack {
+                    Label("\(library.recovery.count) to recover", systemImage: "exclamationmark.triangle")
+                    Spacer()
+                    Button("Review") { library.section = .recovery }
+                }.padding(10).background(.bar)
+            }
+            if !library.lowSpace.isEmpty {
+                Label(
+                    library.holds.values.contains("Low disk space")
+                        ? "Low space · Downloads paused" : "Low disk space",
+                    systemImage: "externaldrive.badge.exclamationmark"
+                )
+                .font(.callout).foregroundStyle(.orange).lineLimit(2).help(
+                    library.lowSpace.sorted().joined(separator: "\n")
+                )
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading).background(.bar)
+            }
             if let notice = library.notice {
                 HStack {
                     Label(notice, systemImage: "info.circle").font(.callout)
@@ -160,6 +182,7 @@ struct LibraryView: View {
                 }.padding(10).background(.bar)
             }
             switch library.section {
+            case .recovery: RecoveryView(library: library)
             case .feeds: FeedsView(library: library)
             case .log: LogView(library: library)
             default: TransferTable(library: library)
@@ -302,7 +325,8 @@ struct TransferTable: View {
     }
 
     private func status(_ torrent: Torrent) -> String {
-        library.storage.waitingForDrive(torrent.id) ? "Waiting for drive" : torrent.status
+        library.storage.waitingForDrive(torrent.id)
+            ? "Waiting for drive" : (library.holds[torrent.id] ?? torrent.status)
     }
 
     private func details(_ torrent: Torrent, showSize: Bool) -> some View {

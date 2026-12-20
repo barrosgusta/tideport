@@ -17,7 +17,6 @@ struct PreferencesView: View {
 private struct SettingsForm: View {
     let library: Library
     @State var draft: Preferences
-    @AppStorage("backgroundTransfers") private var background = false
     @State private var saving = false
     @State private var error: String?
 
@@ -31,12 +30,10 @@ private struct SettingsForm: View {
                         Toggle("Add to top of queue", isOn: $draft.addToTopOfQueue)
                         Toggle("Preallocate disk space", isOn: $draft.preallocateAll)
                         Toggle("Enable RSS processing", isOn: $draft.rssProcessingEnabled)
-                        Section {
-                            Toggle("Continue transfers with the window closed", isOn: $background)
-                        } footer: {
-                            Text("Shows a menu bar icon. This setting takes effect immediately.")
-                        }
                     }
+                }
+                Tab("macOS", systemImage: "macbook") {
+                    IntegrationSettings(options: $draft.options)
                 }
                 Tab("Storage", systemImage: "externaldrive") {
                     StorageSettings(library: library, draft: $draft)
@@ -64,6 +61,7 @@ private struct SettingsForm: View {
                             speed("Download", $draft.altDlLimit)
                             speed("Upload", $draft.altUpLimit)
                         }
+                        ScheduleSettings(schedule: $draft.options.schedule)
                         Text("Use 0 for unlimited speed. Switch limits with the tortoise in the status bar.")
                             .foregroundStyle(.secondary)
                     }
@@ -109,6 +107,11 @@ private struct SettingsForm: View {
                             {
                                 throw EngineFailure.rejected(problem)
                             }
+                            if proposed.options.notifications
+                                && library.preferences?.options.notifications != true
+                            {
+                                try await IntegrationSettings.authorize()
+                            }
                             try await library.update(proposed)
                             if let saved = library.preferences { draft = saved }
                             error = nil
@@ -116,11 +119,12 @@ private struct SettingsForm: View {
                     }
                 }.keyboardShortcut(.defaultAction).disabled(!valid)
             }.padding().disabled(saving || library.preferences == draft)
-        }.frame(width: 580, height: 495)
+        }.frame(width: 620, height: 570)
     }
 
     var valid: Bool {
-        draft.savePath.hasPrefix("/") && (!draft.tempPathEnabled || draft.tempPath.hasPrefix("/"))
+        draft.options.schedule.valid && draft.savePath.hasPrefix("/")
+            && (!draft.tempPathEnabled || draft.tempPath.hasPrefix("/"))
             && (1...65535).contains(draft.listenPort)
             && [
                 draft.maxConnec, draft.maxConnecPerTorrent, draft.maxActiveDownloads, draft.maxActiveUploads,

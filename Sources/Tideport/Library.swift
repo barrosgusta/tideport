@@ -45,6 +45,12 @@ enum Editor: Identifiable {
 final class Library {
     let engine: Engine
     let storage: Storage
+    let desktop: DesktopIntegration
+    var recovery = [RecoveryIssue]()
+    var holds = [String: String]()
+    var lowSpace = Set<String>()
+    var previewURL: URL?
+    var recoveryFolder: URL { profile.appending(path: "Resume") }
     var batch: ImportBatch?
     var scanning = false
     @ObservationIgnored private var watcher: Task<Void, Never>?
@@ -53,6 +59,7 @@ final class Library {
     init(profile: URL = URL.applicationSupportDirectory.appending(path: "Tideport"), localOnly: Bool = false)
     {
         self.profile = profile
+        desktop = DesktopIntegration(enabled: !localOnly)
         storage = Storage(profile: profile)
         engine = Engine(localOnly: localOnly)
     }
@@ -136,12 +143,14 @@ final class Library {
         monitor?.cancel()
         monitor = nil
         ready = false
+        desktop.stop()
         return await engine.stop()
     }
 
     private func disconnected(_ error: Error) async {
         guard !shuttingDown else { return }
         ready = false
+        desktop.stop()
         failure = error.localizedDescription
         reconnectAttempts += 1
         nextRetry = Date.now.addingTimeInterval([1, 2, 4][min(reconnectAttempts - 1, 2)])
@@ -177,6 +186,11 @@ final class Library {
         let mounted = VolumeRecovery.mounted()
         for (path, id) in prior where mounted[path] != id { await volumeLeaving(path) }
         storage.refreshMounts(mounted)
+        guard ready else { return }
+        do {
+            try await engine.restoreMounted()
+            if !recovery.isEmpty { await refresh(reset: true) }
+        } catch { errorMessage = error.localizedDescription }
         let ids = storage.resumable(torrents)
         guard ready, !ids.isEmpty else { return }
         do {
@@ -192,11 +206,15 @@ final class Library {
         failure = nil
         defer { starting = false }
         do {
-            try await engine.start(profile: profile)
+            try await engine.start(
+                profile: profile, onBattery: desktop.onBattery, knownDrives: storage.knownDrives)
             version = await engine.version
             preferences = await engine.preferences
             let snapshot = try await engine.synchronize()
             guard !shuttingDown else { return }
+            if snapshot.restoredIndex {
+                notice = "Recovered your library from its backup. The damaged index was preserved."
+            }
             apply(snapshot)
             reconnectAttempts = 0
             ready = true
@@ -222,6 +240,13 @@ final class Library {
         }
         if stats != snapshot.stats { stats = snapshot.stats }
         if alternate != snapshot.alternate { alternate = snapshot.alternate }
+        let updateDesktop = snapshot.rows != nil || lowSpace != snapshot.lowSpace || holds != snapshot.holds
+        if recovery != snapshot.recovery { recovery = snapshot.recovery }
+        if holds != snapshot.holds { holds = snapshot.holds }
+        if lowSpace != snapshot.lowSpace { lowSpace = snapshot.lowSpace }
+        if updateDesktop, let preferences {
+            desktop.apply(torrents: torrents, lowSpace: lowSpace, holds: holds, options: preferences.options)
+        }
         recordSpeed(snapshot.stats)
     }
 
@@ -246,6 +271,7 @@ final class Library {
                 needsRefresh = false
                 let reset = needsReset
                 needsReset = false
+                await engine.powerChanged(onBattery: desktop.onBattery)
                 let snapshot = try await engine.synchronize(reset: reset)
                 guard !shuttingDown else { return }
                 apply(snapshot)
@@ -258,6 +284,7 @@ final class Library {
     func update(_ new: Preferences) async throws {
         try await engine.update(new)
         preferences = await engine.preferences
+        await refresh(reset: true)
     }
 
     func perform(_ operation: @escaping @Sendable (Engine) async throws -> Void) {

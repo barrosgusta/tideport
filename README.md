@@ -1,6 +1,6 @@
 # Tideport
 
-A native BitTorrent client for Apple silicon Macs running macOS 27 or later. Tideport 0.4.0 uses SwiftUI and embeds libtorrent directly. There is no Qt runtime, Web UI server, or background qBittorrent process.
+A native BitTorrent client for Apple silicon Macs running macOS 27 or later. Tideport 0.5.0 uses SwiftUI and embeds libtorrent directly. There is no Qt runtime, Web UI server, or background qBittorrent process.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
@@ -8,6 +8,28 @@ A native BitTorrent client for Apple silicon Macs running macOS 27 or later. Tid
 </picture>
 
 The screenshots use synthetic transfers. [See the narrow layout](docs/narrow.png).
+
+## New in 0.5.0
+
+<img src="docs/menu.png" alt="Menu bar with sample transfers, live speeds, speed limits and pause controls" width="342" align="right">
+
+**Settings → macOS** controls the menu bar, launch at login, Dock progress and notifications. Notification previews can display filenames. Login, notifications, and power options are off by default.
+
+- Manage individual transfers, paste a magnet, open a torrent or switch speed limits from the menu bar.
+- Use the Dock shortcut menu to pause, resume or add a magnet. The badge counts active downloads. The progress bar weights them by selected size.
+- Right-click a completed file in the inspector for Quick Look, Open or Show in Finder.
+- Enable battery pausing or prevent idle sleep during active downloads. Automatic resume respects manual stops and storage holds.
+- Choose **Settings → Speed** for scheduled alternative limits. Overnight windows follow the selected start days. Manual overrides last until the next boundary or restart.
+
+<br clear="right">
+
+### Storage and recovery
+
+**Settings → Storage** reserves 512 MiB by default. Tideport samples free space during transfers, allows for data in flight and pauses affected downloads when space runs low. It resumes after space recovers. Other apps can still consume disk space between checks.
+
+Open **Recovery** in the sidebar if a transfer cannot be restored. You can retry, restore its backup, or select a matching original torrent. A backup or file repair leaves the transfer stopped for review. Repair from a torrent resets file selection. Check priorities before resuming. Reconnect missing external drives at their original locations.
+
+The app reads 0.4 profiles directly. It keeps a backup of the library index and each saved resume file. Damaged originals are preserved under `Damaged` during repair. These copies are on the same disk and cover metadata only. Keep separate backups of important downloads.
 
 ## Using the app
 
@@ -38,7 +60,7 @@ TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings
 xcrun swift Tools/SmokeTest.swift build/macos/Tideport.app
 ```
 
-Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders and resizing. The optional smoke test briefly opens the ad hoc app at its welcome screen, inspects loaded libraries, then quits that process.
+Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders, damaged resume files, drive recovery, storage and battery pauses, schedule boundaries, notification transitions, Dock progress and resizing. The optional smoke test briefly opens the ad hoc app at its welcome screen, inspects loaded libraries, then quits that process.
 
 ## Drag-to-Applications installer
 
@@ -60,7 +82,7 @@ Local builds are ad hoc signed. They have no Apple notarization. For Developer I
 - [TransferCore](Sources/TransferCore) serializes work on an engine actor. It stores app metadata in an atomic library index and uses libtorrent resume data per transfer. It checks for changes once a second in front and every five seconds in the background. Unchanged snapshots skip list replacement.
 - [TorrentBridge](Sources/TorrentBridge) adapts libtorrent’s C++ API to Swift through Objective-C++. It consumes state updates and asynchronous resume alerts, keeps metadata previews outside the transfer list, and flushes resume data on quit.
 
-This is an early independent client. Automatic profile migration, RSS automation rules, search plugins and automatic updates remain future work. Internet swarm behavior and large real-world libraries still need field testing.
+This is an early independent client. Automatic migration from qBittorrent, RSS automation rules, search plugins and automatic updates remain future work. Internet swarm behavior and large real-world libraries still need field testing.
 
 ## Origins and license
 

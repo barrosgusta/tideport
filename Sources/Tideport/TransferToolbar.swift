@@ -68,8 +68,7 @@ struct TransferActions: View {
         }.disabled(library.preferences?.queueingEnabled != true)
         Divider()
         if rows.count == 1, let item = rows.first {
-            Button("Show in Finder", systemImage: "folder") { item.reveal() }
-                .keyboardShortcut("r", modifiers: [.command, .shift])
+            FinderActions(library: library, item: item)
             Button("Rename…", systemImage: "pencil") { library.editor = .rename(item) }
             Button("Copy Name", systemImage: "doc.on.doc") {
                 NSPasteboard.general.clearContents()

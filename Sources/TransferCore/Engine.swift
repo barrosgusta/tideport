@@ -18,6 +18,9 @@ package enum EngineFailure: LocalizedError {
 struct Record: Codable {
     var name, category, tags, destination, magnet: String
     var temporary: String?
+    var automaticHold: String?
+    var manuallyStopped: Bool?
+    var volumeIDs: [String: String]?
     var forced = false
     var firstLast = false
     var limits = [String: String]()
@@ -52,7 +55,10 @@ package actor Engine {
     private let queue = DispatchSerialQueue(label: "Tideport.engine", qos: .userInitiated)
     private var native: TPSession?
     private var lock: FileHandle?
-    private var directory: URL?
+    var directory: URL?
+    var recovery = [String: RecoveryIssue]()
+    var restoredIndex = false
+    var policy = PolicyState()
     private var previews = [UUID: TPSource]()
     private var fetching: UUID?
     private let localOnly: Bool
@@ -72,7 +78,9 @@ package actor Engine {
     package var version: String { native?.version ?? "" }
     var port: Int { native?.port ?? 0 }
 
-    package func start(profile root: URL) throws {
+    package func start(
+        profile root: URL, onBattery: Bool = false, knownDrives: [String: [String: String]] = [:]
+    ) throws {
         guard native == nil else { throw EngineFailure.rejected("This library is already open.") }
         let fm = FileManager.default
         let resume = root.appending(path: "Resume")
@@ -85,35 +93,39 @@ package actor Engine {
             throw EngineFailure.rejected("Another Tideport session is using this library.")
         }
         try fm.createDirectory(at: resume, withIntermediateDirectories: true)
-        let index = root.appending(path: "Library.json")
-        profile =
-            fm.fileExists(atPath: index.path)
-            ? try JSONDecoder().decode(Profile.self, from: Data(contentsOf: index)) : Profile()
+        let loaded = try LibraryFiles.load(root)
+        profile = loaded.profile
+        restoredIndex = loaded.fromBackup
+        recovery = [:]
+        policy = PolicyState(onBattery: onBattery)
+        if let scheduled = preferences.options.schedule.active(at: .now) {
+            profile.alternate = scheduled
+            policy.schedule = scheduled
+        }
         let client = try TPSession(
             folder: resume, options: preferences.options(alternate: profile.alternate), localOnly: localOnly)
-        for key in profile.transfers.keys {
-            guard [40, 64].contains(key.count), key.allSatisfy(\.isHexDigit) else {
-                throw EngineFailure.invalidReply
-            }
-            do { try client.restore(key) } catch {
-                throw EngineFailure.rejected("Couldn’t restore \(key). \(error.localizedDescription)")
-            }
-        }
         directory = root
         lock = file
         native = client
         state = SyncState()
+        for key in Array(profile.transfers.keys) {
+            if let volumes = knownDrives[key] { profile.transfers[key]?.volumeIDs = volumes }
+            restoreOne(key)
+        }
         do { try persist() } catch {
             stop()
             throw error
         }
-        log("Started libtorrent \(version). Restored \(profile.transfers.count) transfers.")
+        log("Started libtorrent \(version). Restored \(profile.transfers.count - recovery.count) transfers.")
     }
 
     func persist() throws {
         guard let directory else { throw EngineFailure.stopped }
         let data = try JSONEncoder().encode(profile)
         try data.write(to: directory.appending(path: "Library.json"), options: .atomic)
+        do { try data.write(to: directory.appending(path: "Library.backup.json"), options: .atomic) } catch {
+            log("Couldn’t back up the library. " + error.localizedDescription, warning: true)
+        }
     }
 
     @discardableResult
@@ -147,7 +159,13 @@ package actor Engine {
     package func update(_ new: Preferences, alternate: Bool? = nil) throws {
         var next = profile
         next.preferences = new
+        if new.options.reserveMiB != preferences.options.reserveMiB { policy.resumeAt = [:] }
+        if new.options.schedule != preferences.options.schedule {
+            policy.schedule = new.options.schedule.active(at: .now)
+            next.alternate = policy.schedule ?? false
+        }
         next.alternate = alternate ?? next.alternate
+        policy.nextCheck = .now
         try session.configure(new.options(alternate: next.alternate))
         profile = next
         try persist()
@@ -255,12 +273,17 @@ package actor Engine {
         guard profile.transfers[key] == nil else {
             throw EngineFailure.rejected("This transfer is already in your library.")
         }
-        try session.add(
-            source, directory: draft.temporaryFolder ?? draft.destination,
-            skipped: IndexSet(draft.skipped), stopped: !draft.start, sequential: draft.sequential)
-        profile.transfers[key] = Record(
+        var record = Record(
             name: draft.name, category: draft.category, tags: draft.tags,
             destination: draft.destination, magnet: source.magnet, temporary: draft.temporaryFolder)
+        record.volumeIDs = DriveIdentity.capture(record.paths)
+        record.manuallyStopped = !draft.start
+        record.automaticHold = draft.start ? reasonToPause(record) : nil
+        try session.add(
+            source, directory: draft.temporaryFolder ?? draft.destination, skipped: IndexSet(draft.skipped),
+            stopped: !draft.start || record.automaticHold != nil, sequential: draft.sequential)
+        profile.transfers[key] = record
+        policy.nextCheck = .now
         do { try persist() } catch {
             profile.transfers[key] = nil
             try? native?.remove(key, deleteFiles: false)
@@ -283,15 +306,19 @@ package actor Engine {
                 try client.perform(command, key: id, value: value, index: Int32(index))
             }
             switch action {
-            case .start:
-                try run(.start)
-                item.forced = false
+            case .start, .force:
+                let forced: Bool
+                if case .force(let value) = action { forced = value } else { forced = false }
+                item.automaticHold = reasonToPause(item, complete: state.rows[id]?.complete == true)
+                item.manuallyStopped = false
+                item.forced = forced
+                if item.automaticHold != nil { try run(.stop) } else { try run(forced ? .force : .start) }
+                policy.nextCheck = .now
             case .stop:
                 try run(.stop)
+                item.automaticHold = nil
+                item.manuallyStopped = true
                 item.forced = false
-            case .force(let value):
-                try run(value ? .force : .unforce)
-                item.forced = value
             case .top: try run(.top)
             case .up: try run(.up)
             case .down: try run(.down)

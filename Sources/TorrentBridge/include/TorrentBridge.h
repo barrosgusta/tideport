@@ -46,7 +46,8 @@ typedef NS_ENUM(NSInteger, TPAction) {
 - (void)cancelPreview;
 - (BOOL)add:(TPSource *)source directory:(NSString *)path skipped:(NSIndexSet *)skipped
     stopped:(BOOL)stopped sequential:(BOOL)sequential error:(NSError **)error;
-- (BOOL)restore:(NSString *)key error:(NSError **)error;
+- (nullable NSNumber *)restore:(NSString *)key data:(NSData *)data directory:(NSString *)path
+    paused:(BOOL)paused repair:(BOOL)repair error:(NSError **)error;
 - (BOOL)remove:(NSString *)key deleteFiles:(BOOL)files error:(NSError **)error;
 - (BOOL)perform:(TPAction)action key:(NSString *)key value:(NSString *)value
     index:(int)index error:(NSError **)error;

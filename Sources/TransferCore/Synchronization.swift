@@ -8,6 +8,10 @@ package struct LibrarySnapshot: Sendable {
     package var categories: [String] { categoryPaths.keys.sorted() }
     package let stats: TransferStats
     package let alternate, fullUpdate: Bool
+    package let recovery: [RecoveryIssue]
+    package let restoredIndex: Bool
+    package let holds: [String: String]
+    package let lowSpace: Set<String>
 }
 
 struct SyncState {
@@ -68,6 +72,7 @@ extension Engine {
 
     package func synchronize(reset: Bool = false) throws -> LibrarySnapshot {
         let client = try session
+        try applySchedule(at: .now)
         let full = reset || state.reset
         var changed = full
         state.reset = false
@@ -82,6 +87,7 @@ extension Engine {
                     state.moving[id] = nil
                     item.destination = target
                     item.temporary = nil
+                    item.volumeIDs = DriveIdentity.capture(item.paths)
                     profile.transfers[id] = item
                     try persist()
                     try client.checkpoint(false)
@@ -108,6 +114,10 @@ extension Engine {
             }
         }
         for message in client.takeMessages() { log(message, warning: true) }
+        if full || ContinuousClock.now >= policy.nextCheck {
+            try protectStorage()
+            policy.nextCheck = .now.advanced(by: .seconds(3))
+        }
         if ContinuousClock.now >= state.nextSave {
             do { try client.checkpoint(false) } catch { log(error.localizedDescription, warning: true) }
             state.nextSave = .now.advanced(by: .seconds(30))
@@ -131,7 +141,9 @@ extension Engine {
             connectionStatus: client.port > 0 ? "Listening" : "Offline", dhtNodes: client.nodes)
         return LibrarySnapshot(
             rows: changed ? Array(state.rows.values) : nil, categoryPaths: profile.categories,
-            stats: stats, alternate: profile.alternate, fullUpdate: full)
+            stats: stats, alternate: profile.alternate, fullUpdate: full,
+            recovery: recovery.values.sorted { $0.id < $1.id }, restoredIndex: restoredIndex,
+            holds: profile.transfers.compactMapValues(\.automaticHold), lowSpace: policy.notices)
     }
 
     package func files(_ id: String) throws -> [TorrentFile] {

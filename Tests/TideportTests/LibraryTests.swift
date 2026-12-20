@@ -216,3 +216,50 @@ private func sampleLibrary() throws -> Library {
     try await settle()
     #expect(sidebar.frame.width == 180)
 }
+
+@Test @MainActor func dockProgressExcludesQueuedPausedAndComplete() throws {
+    let rows = try sampleLibrary().torrents
+    let summary = DockSummary(rows, holds: [:])
+    #expect(summary.count == 1)
+    #expect(summary.receiving)
+    #expect(abs((summary.progress ?? 0) - 0.73) < 0.001)
+    let inactive = DockSummary(rows, holds: [rows[0].id: "On battery"])
+    #expect(inactive.count == 0 && inactive.progress == nil && !inactive.receiving)
+}
+
+@Test(.enabled(if: snapshots != nil, "Set TIDEPORT_SNAPSHOTS to a local output directory"))
+@MainActor func renderMenuPanel() async throws {
+    _ = NSApplication.shared
+    let library = try sampleLibrary()
+    let icon = ProcessInfo.processInfo.environment["TIDEPORT_TEST_ICON"].flatMap {
+        NSImage(contentsOfFile: $0)
+    }
+    let view = NSHostingView(
+        rootView: MenuPanel(library: library, icon: icon)
+            .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .light))
+    let folder = URL(fileURLWithPath: try #require(snapshots))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 342, height: 550), styleMask: .borderless, backing: .buffered,
+        defer: false)
+    window.appearance = NSAppearance(named: .aqua)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    window.contentView = view
+    window.setContentSize(view.fittingSize)
+    window.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(250))
+    view.layoutSubtreeIfNeeded()
+    #expect(view.bounds.width <= 346 && view.bounds.height < 630)
+    let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+    view.displayIfNeeded()
+    if let context = NSGraphicsContext(bitmapImageRep: rep), let layer = view.layer {
+        context.cgContext.translateBy(x: 0, y: view.bounds.height)
+        context.cgContext.scaleBy(x: 1, y: -1)
+        layer.render(in: context.cgContext)
+    } else {
+        view.cacheDisplay(in: view.bounds, to: rep)
+    }
+    let png = try #require(rep.representation(using: .png, properties: [:]))
+    try png.write(to: folder.appending(path: "menu.png"))
+}

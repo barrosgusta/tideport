@@ -6,12 +6,15 @@ import TransferCore
 
 @testable import Tideport
 
-private func sample(_ id: String, _ path: String, state: String = "downloading", temporary: String = "")
+private func sample(
+    _ id: String, _ path: String, state: String = "downloading", temporary: String = "",
+    progress: Double = 0.25
+)
     throws -> Torrent
 {
     let data: [String: Any] = [
         "name": "Example", "hash": id, "state": state, "category": "", "tags": "", "error": "",
-        "magnetUri": "", "priority": 0, "progress": 0.25, "savePath": path, "downloadPath": temporary,
+        "magnetUri": "", "priority": 0, "progress": progress, "savePath": path, "downloadPath": temporary,
         "contentPath": "", "size": 200, "dlspeed": 0, "upspeed": 0, "ratio": 0,
         "uploaded": 0, "downloaded": 50, "addedOn": 4, "eta": 0, "numSeeds": 1, "numLeechs": 1,
         "hasMetadata": true, "forceStart": false, "seqDl": false, "fLPiecePrio": false,
@@ -162,4 +165,39 @@ private func sample(_ id: String, _ path: String, state: String = "downloading",
         throw error
     }
     await library.shutdown()
+}
+@Test func notificationTransitions() throws {
+    var tracker = EventTracker()
+    let active = try sample("a", "/tmp")
+    let moving = try sample("a", "/tmp", state: "moving", progress: 1)
+    let completed = try sample("a", "/tmp", state: "uploading", progress: 1)
+    let failed = try sample("b", "/tmp", state: "error")
+    #expect(tracker.update([completed, failed], lowSpace: []).isEmpty)
+    #expect(tracker.update([active], lowSpace: []).isEmpty)
+    #expect(tracker.update([moving], lowSpace: []).isEmpty)
+    #expect(tracker.update([completed], lowSpace: []) == [.completed("a", "Example")])
+    #expect(tracker.update([completed], lowSpace: []).isEmpty)
+    #expect(tracker.update([moving], lowSpace: []).isEmpty)
+    #expect(tracker.update([completed], lowSpace: []).isEmpty)
+    #expect(
+        tracker.update([completed, failed], lowSpace: ["/tmp"]) == [
+            .storage("/tmp"), .failed("b", "Example"),
+        ])
+    #expect(tracker.update([completed, failed], lowSpace: ["/tmp"]).isEmpty)
+}
+
+@Test func finderFilesStayInTransferFolder() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let folder = root.appending(path: "Folder")
+    try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data([1]).write(to: folder.appending(path: "file"))
+    try Data([2]).write(to: root.appending(path: "outside"))
+    try fm.createSymbolicLink(
+        at: folder.appending(path: "link"), withDestinationURL: root.appending(path: "outside"))
+    #expect(Torrent.safeFile(root: folder, relative: "file")?.lastPathComponent == "file")
+    #expect(Torrent.safeFile(root: folder, relative: "../outside") == nil)
+    #expect(Torrent.safeFile(root: folder, relative: "link") == nil)
+    #expect(Torrent.safeFile(root: folder, relative: "missing") == nil)
 }

@@ -60,6 +60,21 @@ struct StorageSettings: View {
                     "Changes take effect immediately. Scans run while the app is running and keep the original .torrent files."
                 )
             }
+            Section {
+                Picker("Keep free", selection: $draft.options.reserveMiB) {
+                    Text("256 MiB").tag(256)
+                    Text("512 MiB").tag(512)
+                    Text("1 GiB").tag(1024)
+                    Text("2 GiB").tag(2048)
+                    Text("5 GiB").tag(5120)
+                }
+            } header: {
+                Text("Low Disk Space")
+            } footer: {
+                Text(
+                    "Warns as space runs low. Downloads pause near the reserve and resume when space is available again."
+                )
+            }
             Section("Download Destinations") {
                 if storage.waiting > 0 {
                     Label(

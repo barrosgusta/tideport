@@ -90,13 +90,14 @@ package enum SectionChoice: Hashable {
     case transfers(StatusFilter)
     case category(String)
     case tag(String)
-    case feeds, log
+    case feeds, log, recovery
     package var title: String {
         switch self {
         case .transfers(let filter): filter.rawValue
         case .category(let name), .tag(let name): name
         case .feeds: "RSS Feeds"
         case .log: "Execution Log"
+        case .recovery: "Recovery"
         }
     }
     package func includes(_ torrent: Torrent) -> Bool {
@@ -116,6 +117,12 @@ package struct TransferStats: Decodable, Equatable {
 }
 
 package struct Preferences: Codable, Equatable {
+    // Optional storage keeps 0.4 libraries decodable.
+    private var integration: IntegrationOptions? = nil
+    package var options: IntegrationOptions {
+        get { integration ?? IntegrationOptions() }
+        set { integration = newValue }
+    }
     package var tempPath: String
     package var tempPathEnabled: Bool
     package var savePath: String

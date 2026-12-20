@@ -2,12 +2,92 @@
 import AppKit
 import SwiftUI
 import TransferCore
+import UserNotifications
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     var library: Library?
+    var showWindow: (() -> Void)?
+    private var launchedAtLogin = false
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        launchedAtLogin = Self.isLoginLaunch()
+        DesktopIntegration.registerNotifications(delegate: self)
+    }
+
+    private static func isLoginLaunch() -> Bool {
+        guard let event = NSAppleEventManager.shared().currentAppleEvent,
+            event.eventID == AEEventID(kAEOpenApplication)
+        else { return false }
+        let key = AEKeyword(keyAELaunchedAsLogInItem)
+        return event.paramDescriptor(forKeyword: key) != nil
+            || event.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == key
+    }
+
+    private var pendingNotification: (String, Bool)?
+    func deliverPendingNotification() {
+        guard let library, library.ready, let (id, reveal) = pendingNotification else { return }
+        pendingNotification = nil
+        if reveal, let row = library.torrents.first(where: { $0.id == id }), let url = row.localURL() {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            showWindow?()
+            if !id.isEmpty { library.focus(id) }
+        }
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions { [.banner, .list] }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse
+    ) async {
+        let id = response.notification.request.content.userInfo["id"] as? String ?? ""
+        let action = response.actionIdentifier
+        await MainActor.run {
+            pendingNotification = (id, action == DesktopIntegration.revealAction)
+            deliverPendingNotification()
+        }
+    }
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        guard let library, library.ready else { return nil }
+        let menu = NSMenu()
+        func add(_ title: String, _ action: Selector) {
+            menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
+        }
+        add("Show Transfers", #selector(openTransfers))
+        add("Add Magnet…", #selector(addMagnet))
+        menu.addItem(.separator())
+        add("Pause All", #selector(pauseAll))
+        add("Resume All", #selector(resumeAll))
+        add("Alternative Speed Limits", #selector(toggleLimits))
+        menu.items.last?.state = library.alternate ? .on : .off
+        return menu
+    }
+    @objc private func openTransfers() { showWindow?() }
+    @objc private func addMagnet() {
+        showWindow?()
+        library?.addLink()
+    }
+    @objc private func pauseAll() {
+        if let library { library.act(.stop, on: library.torrents.filter { !$0.stopped }) }
+    }
+    @objc private func resumeAll() {
+        if let library { library.act(.start, on: library.torrents.filter(\.stopped)) }
+    }
+    @objc private func toggleLimits() { library?.perform { try await $0.toggleLimits() } }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        if (launchedAtLogin || Self.isLoginLaunch())
+            && UserDefaults.standard.bool(forKey: "backgroundTransfers")
+            && UserDefaults.standard.bool(forKey: "noticeShown")
+        {
+            NSApp.hide(nil)
+        }
         let center = NSWorkspace.shared.notificationCenter
         for name in [
             NSWorkspace.didWakeNotification, NSWorkspace.didMountNotification,
@@ -89,9 +169,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .frame(minWidth: LibraryView.minimumWindowWidth, minHeight: 520)
             .task(id: accepted) {
                 delegate.library = library
+                delegate.showWindow = { [openWindow] in
+                    openWindow(id: "transfers")
+                    NSApp.activate()
+                }
                 guard accepted else { return }
                 library.startMonitoring()
             }
+            .onChange(of: library.ready) { _, _ in delegate.deliverPendingNotification() }
             .onOpenURL { url in
                 openWindow(id: "transfers")
                 library.receive(url)
@@ -138,20 +223,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         Settings { PreferencesView(library: library) }
         MenuBarExtra("Tideport", systemImage: "arrow.up.arrow.down.circle", isInserted: $background) {
-            if let stats = library.stats, library.ready {
-                Text("↓ \(rate(stats.dlInfoSpeed))    ↑ \(rate(stats.upInfoSpeed))")
-                Text("\(library.torrents.count) transfers")
-            }
-            Button("Show Transfers") {
-                openWindow(id: "transfers")
-                NSApp.activate(ignoringOtherApps: true)
-            }
-            Button("Stop All") { library.act(.stop, on: library.torrents) }
-                .disabled(!library.ready || library.torrents.isEmpty)
-            SettingsLink { Text("Settings…") }
-            Divider()
-            Button("Quit Tideport") { NSApp.terminate(nil) }.keyboardShortcut("q")
-        }
+            MenuPanel(library: library)
+        }.menuBarExtraStyle(.window)
     }
 }
 
