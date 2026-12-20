@@ -4,6 +4,7 @@
 
 | Release | What you can try |
 | --- | --- |
+| [v0.7.0-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.7.0-beta.1) | Network interface selection, automatic pause on disconnect and confirmation before resuming |
 | [v0.6.1-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.6.1-beta.1) | More room for the installer in Finder, live free-space checks and a cleaner transfer table |
 | [v0.6.0](https://github.com/barrosgusta/tideport/releases/tag/v0.6.0) | Download rules, RSS automation, Smart Folders, schedules and completion actions |
 | [v0.5.0](https://github.com/barrosgusta/tideport/releases/tag/v0.5.0) | Menu bar and Dock controls, notifications, recovery and low-storage protection |
@@ -15,7 +16,6 @@ These are proposals. Priorities and version assignments can change.
 
 | Target | Possible scope |
 | --- | --- |
-| 0.7 | Network privacy controls, including interface selection and testing what happens when a VPN disconnects |
 | 0.8 | Opt-in remote control with explicit access controls |
 | 0.9 | Profile migration, localization and testing with large libraries |
 | 1.0 | Developer ID signing, notarization, verified updates and documented recovery |
