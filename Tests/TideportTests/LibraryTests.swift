@@ -296,3 +296,16 @@ private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"
         try png.write(to: folder.appending(path: name + ".png"))
     }
 }
+
+@Test @MainActor func networkNoticeFitsNarrowLibraryAndMenu() throws {
+    _ = NSApplication.shared
+    let library = try sampleLibrary()
+    for network in [NetworkStatus.unavailable("utun12"), .confirm("utun12")] {
+        library.network = network
+        let notice = NSHostingView(rootView: NetworkNotice(library: library).frame(width: 252))
+        #expect(notice.fittingSize.width == 252)
+        #expect(notice.fittingSize.height > 20 && notice.fittingSize.height <= 100)
+        let panel = NSHostingView(rootView: MenuPanel(library: library))
+        #expect(panel.fittingSize.width <= 342)
+    }
+}

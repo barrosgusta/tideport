@@ -14,16 +14,17 @@ struct PreferencesView: View {
     }
 }
 
-private struct SettingsForm: View {
+struct SettingsForm: View {
     let library: Library
     @State var draft: Preferences
+    @State var tab = 0
     @State private var saving = false
     @State private var error: String?
 
     var body: some View {
         VStack(spacing: 0) {
-            TabView {
-                Tab("Downloads", systemImage: "arrow.down.circle") {
+            TabView(selection: $tab) {
+                Tab("Downloads", systemImage: "arrow.down.circle", value: 0) {
                     Form {
                         Section("Default folder") { FolderField(path: $draft.savePath) }
                         Toggle("Start new torrents stopped", isOn: $draft.addStoppedEnabled)
@@ -36,33 +37,38 @@ private struct SettingsForm: View {
                                     "Refresh every \(draft.rssMinutes) minutes", value: $draft.rssMinutes,
                                     in: 5...1440, step: 5)
                                 Text(
-                                    "Feeds refresh while Tideport runs. Enable automatic downloads in Automation."
+                                    draft.networkInterface == nil
+                                        ? "Feeds refresh while Tideport runs. Enable automatic downloads in Automation."
+                                        : "Feed refreshes are paused while a network interface is selected."
                                 )
                                 .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
-                Tab("macOS", systemImage: "macbook") {
+                Tab("macOS", systemImage: "macbook", value: 1) {
                     IntegrationSettings(options: $draft.options)
                 }
-                Tab("Storage", systemImage: "externaldrive") {
+                Tab("Storage", systemImage: "externaldrive", value: 2) {
                     StorageSettings(library: library, draft: $draft)
                 }
-                Tab("Connection", systemImage: "network") {
+                Tab("Connection", systemImage: "network", value: 3) {
                     Form {
+                        InterfaceSettings(library: library, selection: $draft.networkInterface)
                         number("Listening port", $draft.listenPort)
-                        Toggle("Use UPnP or NAT-PMP port forwarding", isOn: $draft.upnp)
+                        Toggle("Use UPnP or NAT-PMP port forwarding", isOn: restricted($draft.upnp))
+                            .disabled(draft.networkInterface != nil)
                         number("Maximum connections", $draft.maxConnec)
                         number("Connections per torrent", $draft.maxConnecPerTorrent)
                         Section("Peer discovery") {
                             Toggle("Distributed hash table (DHT)", isOn: $draft.dht)
                             Toggle("Peer exchange (PeX)", isOn: $draft.pex)
-                            Toggle("Local peer discovery", isOn: $draft.lsd)
+                            Toggle("Local peer discovery", isOn: restricted($draft.lsd))
+                                .disabled(draft.networkInterface != nil)
                         }
                     }
                 }
-                Tab("Speed", systemImage: "speedometer") {
+                Tab("Speed", systemImage: "speedometer", value: 4) {
                     Form {
                         Section("Regular limits") {
                             speed("Download", $draft.dlLimit)
@@ -77,7 +83,7 @@ private struct SettingsForm: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                Tab("Queue", systemImage: "list.number") {
+                Tab("Queue", systemImage: "list.number", value: 5) {
                     Form {
                         Toggle("Enable torrent queue", isOn: $draft.queueingEnabled)
                         Section("Maximum active transfers") {
@@ -131,6 +137,10 @@ private struct SettingsForm: View {
                 }.keyboardShortcut(.defaultAction).disabled(!valid)
             }.padding().disabled(saving || library.preferences == draft)
         }.frame(width: 620, height: 570)
+    }
+
+    private func restricted(_ setting: Binding<Bool>) -> Binding<Bool> {
+        draft.networkInterface == nil ? setting : .constant(false)
     }
 
     var valid: Bool {

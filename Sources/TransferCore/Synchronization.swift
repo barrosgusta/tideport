@@ -11,6 +11,7 @@ package struct LibrarySnapshot: Sendable {
     package let categoryPaths: [String: String]
     package var categories: [String] { categoryPaths.keys.sorted() }
     package let stats: TransferStats
+    package let network: NetworkStatus
     package let alternate, fullUpdate: Bool
     package let recovery: [RecoveryIssue]
     package let restoredIndex: Bool
@@ -42,14 +43,20 @@ extension Engine {
         let base = max(s.downloaded, s.progress >= 1 ? s.size : 0)
         let content = URL(fileURLWithPath: s.path).appending(path: s.name)
         let moving = state.moving[s.identifier] != nil && s.problem.isEmpty
-        let eta = s.downRate > 0 ? Int64(Double(s.size) * (1 - s.progress) / Double(s.downRate)) : 0
+        let waiting =
+            binding.status.blocked && item.manuallyStopped != true && item.automaticHold == nil
+            && s.problem.isEmpty && !s.state.hasPrefix("stopped")
+        let eta =
+            !waiting && s.downRate > 0 ? Int64(Double(s.size) * (1 - s.progress) / Double(s.downRate)) : 0
         return Torrent(
             hash: s.identifier,
             name: item.name.isEmpty ? (s.name.isEmpty ? s.identifier : s.name) : item.name,
-            state: moving ? "moving" : s.state, category: item.category, tags: item.tags,
+            state: moving ? "moving" : (waiting ? "networkHold" : s.state), category: item.category,
+            tags: item.tags,
             savePath: item.destination,
             contentPath: content.path, magnetUri: item.magnet, error: s.problem,
-            size: s.size, dlspeed: s.downRate, upspeed: s.upRate, uploaded: s.uploaded,
+            size: s.size, dlspeed: waiting ? 0 : s.downRate, upspeed: waiting ? 0 : s.upRate,
+            uploaded: s.uploaded,
             downloaded: s.downloaded,
             addedOn: s.added, eta: eta, numSeeds: Int(s.seeds), numLeechs: Int(s.leeches),
             priority: Int(s.position),
@@ -79,6 +86,7 @@ extension Engine {
     }
 
     package func synchronize(reset: Bool = false) throws -> LibrarySnapshot {
+        try checkNetwork()
         let client = try session
         try applySchedule(at: .now)
         let full = reset || state.reset
@@ -157,18 +165,21 @@ extension Engine {
             up += row.upspeed
             received += row.downloaded
             sent += row.uploaded
-            if shouldStop(row, now: now) { stop.append(row.id) }
+            if !binding.status.blocked, shouldStop(row, now: now) { stop.append(row.id) }
         }
         if !stop.isEmpty { try perform(.stop, ids: stop) }
+        let blocked = binding.status.blocked
         let stats = TransferStats(
-            dlInfoSpeed: down, upInfoSpeed: up, dlInfoData: received, upInfoData: sent,
-            connectionStatus: client.port > 0 ? "Listening" : "Offline", dhtNodes: client.nodes)
+            dlInfoSpeed: blocked ? 0 : down, upInfoSpeed: blocked ? 0 : up, dlInfoData: received,
+            upInfoData: sent,
+            connectionStatus: blocked ? "Paused" : (client.port > 0 ? "Listening" : "Offline"),
+            dhtNodes: blocked ? 0 : client.nodes)
         let completions = try completeActions()
         return LibrarySnapshot(
             automation: automation, events: profile.events ?? [], completions: completions,
             feedURLs: profile.subscriptions.keys.sorted(),
             rows: changed ? Array(state.rows.values) : nil, categoryPaths: profile.categories,
-            stats: stats, alternate: profile.alternate, fullUpdate: full,
+            stats: stats, network: binding.status, alternate: profile.alternate, fullUpdate: full,
             recovery: recovery.values.sorted { $0.id < $1.id }, restoredIndex: restoredIndex,
             holds: profile.transfers.compactMapValues(\.automaticHold), lowSpace: policy.notices)
     }

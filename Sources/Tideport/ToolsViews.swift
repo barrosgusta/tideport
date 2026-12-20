@@ -48,7 +48,9 @@ struct FeedsView: View {
             HStack {
                 Button("Add Feed…", systemImage: "plus") { library.editor = .feed }
                 Spacer()
-                if library.preferences?.rssProcessingEnabled == false {
+                if library.preferences?.networkInterface != nil {
+                    Text("RSS is paused while an interface is selected.").foregroundStyle(.secondary)
+                } else if library.preferences?.rssProcessingEnabled == false {
                     Text("RSS processing is off.").foregroundStyle(.secondary)
                     SettingsLink { Text("Settings…") }
                 }

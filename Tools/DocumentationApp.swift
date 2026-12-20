@@ -39,7 +39,7 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
             .environment(\.locale, Locale(identifier: "en_US"))
         let host = NSHostingController(rootView: root)
         host.sizingOptions = []
-        let window = NSWindow(
+        var window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 1140, height: 774),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered, defer: false)
@@ -65,7 +65,8 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
                 window.makeFirstResponder(nil)
                 try await Task.sleep(for: .seconds(1))
                 guard NSApp.isActive, window.isVisible, window.isKeyWindow, window.windowNumber > 0,
-                    window.backingScaleFactor == 2, window.frame.size == size
+                    window.backingScaleFactor == 2, window.frame.width == size.width,
+                    abs(window.frame.height - size.height) <= (name == "connection" ? 8 : 0)
                 else {
                     throw EngineFailure.rejected(
                         "Expected an active 2× window. Visible \(window.isVisible), key \(window.isKeyWindow), active \(NSApp.isActive), scale \(window.backingScaleFactor), frame \(window.frame)."
@@ -80,7 +81,8 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
                 guard let png = NSBitmapImageRep(data: try Data(contentsOf: output)),
                     png.hasAlpha, png.pixelsWide > Int(width * 2), png.pixelsHigh > Int(height * 2)
                 else {
-                    throw EngineFailure.rejected("Expected a transparent PNG with the native window shadow.")
+                    throw EngineFailure.rejected(
+                        "Expected a transparent PNG with the native window shadow for \(name)-\(mode).")
                 }
             }
         }
@@ -89,5 +91,30 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
         try await pair("transfers-narrow", width: 770, height: 700)
         library.section = .automation
         try await pair("automation", width: 960, height: 700)
+
+        preferences.networkInterface = "utun4"
+        preferences.listenPort = 52100
+        library.preferences = preferences
+        library.network = .unavailable("utun4")
+        library.version = "2.1.3"
+        let libraryWindow = window
+        defer { libraryWindow.close() }
+        window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 620, height: 570),
+            styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.isRestorable = false
+        window.toolbarStyle = .expanded
+        window.title = "Connection"
+        let settings = NSHostingController(
+            rootView: SettingsForm(library: library, draft: preferences, tab: 3)
+                .environment(\.locale, Locale(identifier: "en_US")))
+        settings.sizingOptions = []
+        window.contentViewController = settings
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        libraryWindow.orderOut(nil)
+        try await Task.sleep(for: .milliseconds(400))
+        try await pair("connection", width: 620, height: 664)
     }
 }

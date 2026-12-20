@@ -71,6 +71,9 @@ package actor Engine {
     private var previews = [UUID: TPSource]()
     private var fetching: UUID?
     private let localOnly: Bool
+    let devices: @Sendable () -> [NetworkDevice]
+    var binding = NetworkBinding()
+    var requests = [UUID: URLSession]()
     var profile = Profile()
     var state = SyncState()
     var feedGeneration = UUID()
@@ -84,7 +87,16 @@ package actor Engine {
             return native
         }
     }
-    package init(localOnly: Bool = false) { self.localOnly = localOnly }
+    package init(localOnly: Bool = false) {
+        self.localOnly = localOnly
+        self.devices = NetworkDevice.available
+    }
+
+    // Synthetic interface events always use a loopback-only libtorrent session.
+    init(testDevices: @escaping @Sendable () -> [NetworkDevice]) {
+        localOnly = true
+        devices = testDevices
+    }
     package var preferences: Preferences { profile.preferences }
     package var version: String { native?.version ?? "" }
     var port: Int { native?.port ?? 0 }
@@ -113,8 +125,13 @@ package actor Engine {
             profile.alternate = scheduled
             policy.schedule = scheduled
         }
+        binding = NetworkBinding()
+        if let name = preferences.networkInterface {
+            binding.check(name, devices: devices(), startup: true)
+        }
         let client = try TPSession(
-            folder: resume, options: preferences.options(alternate: profile.alternate), localOnly: localOnly)
+            folder: resume, options: preferences.options(alternate: profile.alternate), localOnly: localOnly,
+            interface: preferences.networkInterface, blocked: binding.status.blocked)
         directory = root
         lock = file
         native = client
@@ -130,17 +147,20 @@ package actor Engine {
         log("Started libtorrent \(version). Restored \(profile.transfers.count - recovery.count) transfers.")
     }
 
-    func persist() throws {
+    func persist(requireBackup: Bool = false) throws {
         guard let directory else { throw EngineFailure.stopped }
         let data = try JSONEncoder().encode(profile)
         try data.write(to: directory.appending(path: "Library.json"), options: .atomic)
         do { try data.write(to: directory.appending(path: "Library.backup.json"), options: .atomic) } catch {
+            // Never accept a new binding if recovery could silently restore unrestricted networking.
+            if requireBackup { throw error }
             log("Couldn’t back up the library. " + error.localizedDescription, warning: true)
         }
     }
 
     @discardableResult
     package func stop() -> String? {
+        cancelRequests()
         native?.cancelPreview()
         var failure: String?
         do { try native?.checkpoint(true) } catch {
@@ -170,7 +190,18 @@ package actor Engine {
     package func logs(after id: Int) -> [LogEntry] { entries.filter { $0.id > id } }
 
     package func update(_ new: Preferences, alternate: Bool? = nil) throws {
+        try checkNetwork()
+        let previous = profile
+        let switching = new.networkInterface != preferences.networkInterface
+        var access = binding
         var next = profile
+        if switching {
+            access.check(new.networkInterface, devices: devices(), confirm: true)
+            if access.status.blocked {
+                throw EngineFailure.rejected("This interface is unavailable. Refresh the list and try again.")
+            }
+            next.rss?.baselines.removeAll()
+        }
         next.preferences = new
         if preferences.rssProcessingEnabled != new.rssProcessingEnabled {
             next.rss?.baselines.removeAll()
@@ -183,9 +214,26 @@ package actor Engine {
         }
         next.alternate = alternate ?? next.alternate
         policy.nextCheck = .now
-        try session.configure(new.options(alternate: next.alternate))
+        let client = try session
         profile = next
-        try persist()
+        do {
+            try persist(requireBackup: switching)
+            if switching {
+                cancelRequests()
+                invalidateFeeds()
+                client.cancelPreview()
+                fetching = nil
+                state.reset = true
+            }
+            try client.configure(
+                new.options(alternate: next.alternate), interface: new.networkInterface,
+                blocked: access.status.blocked)
+            binding = access
+        } catch {
+            profile = previous
+            try persist()
+            throw error
+        }
     }
     package func toggleLimits() throws { try update(preferences, alternate: !profile.alternate) }
 
@@ -242,6 +290,10 @@ package actor Engine {
             try Task.checkCancellation()
             return try cache(TPSource.parse(data))
         }
+        try checkNetwork()
+        guard !binding.status.blocked else {
+            throw EngineFailure.rejected("Resume the selected network interface to preview this magnet.")
+        }
         guard fetching == nil else { throw EngineFailure.rejected("A magnet preview is already running.") }
         let id = UUID()
         let item = try TPSource.magnetLink(source)
@@ -259,6 +311,10 @@ package actor Engine {
         repeat {
             try Task.checkCancellation()
             guard fetching == id else { throw CancellationError() }
+            guard !binding.status.blocked else {
+                throw EngineFailure.rejected(
+                    "The network interface changed. Try the preview again after resuming.")
+            }
             try session.readPreview(item)
             if !item.files.isEmpty { return try cache(item) }
             try await Task.sleep(for: .milliseconds(200))
@@ -277,6 +333,7 @@ package actor Engine {
         defer { if input.metadata == nil, let metadata = draft.metadata { cancelPreview(metadata) } }
         try await draft.checkStorage()
         try Task.checkCancellation()
+        try checkNetwork()
         try validateAdmission(draft)
         let source: TPSource
         if let metadata = draft.metadata {
@@ -342,6 +399,14 @@ package actor Engine {
     }
 
     package func perform(_ action: TransferAction, ids: [String]) throws {
+        try checkNetwork()
+        if binding.status.blocked {
+            switch action {
+            case .peer, .reannounce:
+                throw EngineFailure.rejected("Resume the selected network interface first.")
+            default: break
+            }
+        }
         let client = try session
         state.reset = true
         for id in ids {

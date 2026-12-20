@@ -119,19 +119,31 @@ static NSArray<TPFile *> *list(lt::torrent_info const& info, TransferHandle cons
 }
 @end
 
-static Settings configuration(Options opts, bool local) {
+static Settings configuration(Options opts, bool local, NSString *device, bool blocked) {
     Settings s;
-    s.set_str(Settings::user_agent, "Tideport/0.6.1");
-    auto port = std::to_string(opts[@"port"].intValue);
-    s.set_str(Settings::listen_interfaces, local ? "127.0.0.1:0" : "0.0.0.0:" + port + ",[::]:" + port);
-    if (local) {
-        s.set_str(Settings::outgoing_interfaces, "127.0.0.1");
-        s.set_str(Settings::dht_bootstrap_nodes, "");
+    s.set_str(Settings::user_agent, "Tideport/0.7.0");
+    auto port = std::to_string(local ? 0 : opts[@"port"].intValue);
+    std::string listen = local ? "127.0.0.1:0" : "0.0.0.0:" + port + ",[::]:" + port;
+    std::string outgoing = local ? "127.0.0.1" : "";
+    if (device && !blocked) {
+        if (local && ![device isEqualToString:@"lo0"])
+            throw std::runtime_error("Only loopback is available in local sessions.");
+        outgoing = device.UTF8String;
+        listen = outgoing + ":" + port;
     }
-    s.set_bool(Settings::enable_dht, !local && opts[@"dht"].boolValue);
-    s.set_bool(Settings::enable_lsd, !local && opts[@"lsd"].boolValue);
-    s.set_bool(Settings::enable_upnp, !local && opts[@"upnp"].boolValue);
-    s.set_bool(Settings::enable_natpmp, !local && opts[@"upnp"].boolValue);
+    // Empty listeners stop UDP, trackers and DHT. Outgoing TCP has a separate switch.
+    s.set_str(Settings::listen_interfaces, blocked ? "" : listen);
+    s.set_str(Settings::outgoing_interfaces, blocked ? "127.0.0.1" : outgoing);
+    s.set_bool(Settings::enable_incoming_tcp, !blocked);
+    s.set_bool(Settings::enable_outgoing_tcp, !blocked);
+    s.set_bool(Settings::enable_incoming_utp, !blocked);
+    s.set_bool(Settings::enable_outgoing_utp, !blocked);
+    if (local) s.set_str(Settings::dht_bootstrap_nodes, "");
+    s.set_bool(Settings::enable_dht, !local && !blocked && opts[@"dht"].boolValue);
+    bool lan = !local && !blocked && !device;
+    s.set_bool(Settings::enable_lsd, lan && opts[@"lsd"].boolValue);
+    s.set_bool(Settings::enable_upnp, lan && opts[@"upnp"].boolValue);
+    s.set_bool(Settings::enable_natpmp, lan && opts[@"upnp"].boolValue);
     s.set_int(Settings::connections_limit, opts[@"connections"].intValue);
     s.set_int(Settings::download_rate_limit, opts[@"down"].intValue);
     s.set_int(Settings::upload_rate_limit, opts[@"up"].intValue);
@@ -188,13 +200,15 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
     TransferHandle preview;
     NSURL *folder;
     Options options;
-    BOOL localOnly;
+    BOOL localOnly, networkBlocked;
+    NSString *networkDevice;
     NSInteger nodeCount;
     NSMutableArray<NSString *> *messages;
     NSMutableDictionary<NSString *,TPStatus *> *updates;
     NSString *writeFailure;
 }
-- (instancetype)initWithFolder:(NSURL *)url options:(Options)opts localOnly:(BOOL)local error:(NSError **)error {
+- (instancetype)initWithFolder:(NSURL *)url options:(Options)opts localOnly:(BOOL)local
+    interface:(NSString *)device blocked:(BOOL)blocked error:(NSError **)error {
     try {
         if ((self = [super init])) {
             folder = url;
@@ -202,7 +216,11 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
             localOnly = local;
             messages = [NSMutableArray array];
             updates = [NSMutableDictionary dictionary];
-            session = std::make_unique<lt::session>(configuration(opts, local));
+            networkDevice = [device copy];
+            networkBlocked = blocked;
+            lt::session_params params(configuration(opts, local, device, blocked));
+            if (blocked) params.flags |= lt::session::paused;
+            session = std::make_unique<lt::session>(std::move(params));
         }
         return self;
     } TP_CATCH(nil)
@@ -215,9 +233,27 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
     if (localOnly || !options[@"pex"].boolValue) h.set_flags(flags::disable_pex);
     else h.unset_flags(flags::disable_pex);
 }
-- (BOOL)configure:(Options)opts error:(NSError **)error {
+- (BOOL)configure:(Options)opts interface:(NSString *)device blocked:(BOOL)blocked error:(NSError **)error {
     try {
-        session->apply_settings(configuration(opts, localOnly));
+        auto settings = configuration(opts, localOnly, device, blocked);
+        bool switching = networkDevice != device && ![networkDevice isEqualToString:device];
+        if (switching || blocked != networkBlocked) {
+            // Pause the entire session, including previews and forced seeds. Do not alter
+            // individual torrent flags. Drain the old listeners before activating a new route.
+            session->pause();
+            if (switching && !networkBlocked) {
+                session->apply_settings(configuration(options, localOnly, networkDevice, true));
+                session->get_settings(); // synchronous barrier on libtorrent's network thread
+            }
+            session->apply_settings(settings);
+            session->get_settings();
+            if (!blocked) session->resume();
+            networkBlocked = blocked;
+            networkDevice = [device copy];
+            nodeCount = 0;
+        } else {
+            session->apply_settings(settings);
+        }
         options = [opts copy];
         for (auto const& [key, h] : handles) [self apply:h];
         return YES;
@@ -479,7 +515,7 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
     try {
         [self drain];
         auto query = TransferHandle::query_name | TransferHandle::query_save_path;
-        if (!localOnly && options[@"dht"].boolValue) session->post_dht_stats();
+        if (!localOnly && !networkBlocked && options[@"dht"].boolValue) session->post_dht_stats();
         if (full) {
             for (auto const& s : session->get_torrent_status([](auto const&) { return true; }, query))
                 [self put:s];

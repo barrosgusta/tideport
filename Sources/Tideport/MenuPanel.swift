@@ -23,6 +23,11 @@ struct MenuPanel: View {
                 SettingsLink { Label("Settings", systemImage: "gearshape") }.labelStyle(.iconOnly)
             }
             if let stats = library.stats, library.ready {
+                if library.network.blocked {
+                    NetworkNotice(library: library)
+                } else if case .bound(let name) = library.network {
+                    Label("Interface · \(name)", systemImage: "network").foregroundStyle(.secondary)
+                }
                 HStack(spacing: 18) {
                     Label(rate(stats.dlInfoSpeed), systemImage: "arrow.down.circle.fill").foregroundStyle(
                         .blue)

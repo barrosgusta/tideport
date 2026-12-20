@@ -12,7 +12,8 @@ struct DockSummary: Equatable {
     init(_ rows: [Torrent], holds: [String: String]) {
         let active = rows.filter {
             !$0.complete && !$0.stopped && !$0.failed && holds[$0.id] == nil
-                && !$0.state.hasPrefix("queued") && !$0.state.hasPrefix("checking")
+                && $0.state != "networkHold" && !$0.state.hasPrefix("queued")
+                && !$0.state.hasPrefix("checking")
         }
         count = active.count
         let total = active.reduce(0.0) { $0 + Double($1.size) }

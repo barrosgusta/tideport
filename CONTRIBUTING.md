@@ -40,17 +40,22 @@ xcrun swift Tools/SmokeTest.swift build/check/Tideport.app
 
 Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders, damaged resume files, drive recovery, storage and battery pauses, schedule boundaries, notification transitions, Dock progress and resizing. Automation tests cover a local HTTP feed, cross-feed duplicates, paused and resumed automation, watched-folder rules, Smart Folders, and completion moves with and without conflicts. The optional smoke test briefly opens the ad hoc app at its welcome screen, inspects loaded libraries, then quits that process.
 
+Network tests use two isolated libtorrent sessions and a simulated interface inventory. They check the loopback listener before and after a disconnect, confirmation after a tunnel name is reused, manual stops, interrupted HTTP requests, RSS, file integrity, relaunch and recovery. They cannot verify a VPN provider or DNS behavior.
+
+For a hands-on VPN check, use a disposable profile and controlled peers on a test machine. Identify the tunnel, select it in Connection settings and apply. Disconnect the test VPN during a transfer, check that transfers and uploads pause, then reconnect. Verify that Tideport waits for confirmation and that an individually stopped transfer remains stopped. Repeat with the window closed and after relaunch. Check the egress path independently if the VPN leaves its interface active.
+
 For packaging changes also verify the [DMG](RELEASING.md). CI checks local links, PR naming, screenshots, lint, loopback tests, the app bundle and the installer. Run `bash Tools/check-public.sh` to recheck public access and the current download. This network check also runs weekly. The offline checker and its license are copied from [engineering-guidelines](https://github.com/barrosgusta/engineering-guidelines/tree/main/tools).
 
 ## Native screenshots
 
-On a 2× display, run `Tools/capture-windows.sh` in a graphical session with permission for window capture. Leave the sample window in front. The tool uses a temporary build, a separate bundle identifier, six synthetic transfers and two sample rules from [SampleLibrary.swift](Tests/TideportTests/SampleLibrary.swift). It starts no live transfers. Output goes to a new folder under `build/`.
+On a 2× display, run `Tools/capture-windows.sh` in a graphical session with permission for window capture. Leave the sample window in front. For local bottles on a removable disk, run `TIDEPORT_SAMPLE_APP="$PWD/build/check/Tideport.app" Tools/capture-windows.sh` after the bundle check so the sample app can load its libraries from its own bundle. The tool uses a temporary build, a separate bundle identifier, six synthetic transfers and two sample rules from [SampleLibrary.swift](Tests/TideportTests/SampleLibrary.swift). It starts no live transfers. Output goes to a new folder under `build/`.
 
 | View | Size in points | Selection |
 | --- | --- | --- |
 | `transfers` | 1140 × 774 | All Transfers with speed history |
 | `transfers-narrow` | 770 × 700 | All Transfers in compact layout |
 | `automation` | 960 × 700 | Rules with an RSS rule and a Smart Folder |
+| `connection` | 620 × 664 | Connection settings with an unavailable sample tunnel |
 
 The tool captures the active window with `screencapture -l` in English, light and dark modes. Follow the [native window guide](https://github.com/barrosgusta/engineering-guidelines/blob/main/screenshots.md) for manual captures. Inspect both appearances at README size, including the title bar, controls, rounded corners, transparency and full shadow. Check for personal data. Copy only reviewed original PNGs into [docs/screenshots](docs/screenshots) using `<view>-light.png` and `<view>-dark.png`. Offscreen test images stay in `build/screens`.
 
