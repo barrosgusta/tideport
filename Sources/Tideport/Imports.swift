@@ -85,7 +85,7 @@ extension Library {
         {
             batch = ImportBatch(urls: urls)
         } else {
-            urls.forEach { receive($0) }
+            for url in urls { receive(url) }
         }
     }
 }
