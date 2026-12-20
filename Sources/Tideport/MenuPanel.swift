@@ -4,135 +4,246 @@ import TransferCore
 
 struct MenuPanel: View {
     let library: Library
-    var icon: NSImage? = nil
+    var hideNames = false
     @Environment(\.openWindow) private var openWindow
-    private var rows: [Torrent] {
-        library.torrents.sorted {
-            if $0.complete != $1.complete { return !$0.complete }
-            if $0.stopped != $1.stopped { return !$0.stopped }
-            if $0.dlspeed != $1.dlspeed { return $0.dlspeed > $1.dlspeed }
-            return $0.addedOn > $1.addedOn
-        }
+    @Environment(\.dismiss) private var dismiss
+    @State private var expanded = false
+
+    private var canAdd: Bool {
+        library.ready && library.addition == nil && library.batch == nil && library.editor == nil
+            && !library.creator && library.removal.isEmpty
     }
+
     var body: some View {
+        let activity = MenuActivity(library.torrents, holds: library.holds, blocked: library.network.blocked)
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Image(nsImage: icon ?? NSApp.applicationIconImage).resizable().frame(width: 28, height: 28)
+            HStack(spacing: 7) {
+                Image(systemName: "sailboat.fill").font(.title3).accessibilityHidden(true)
                 Text("Tideport").font(.headline)
                 Spacer()
-                SettingsLink { Label("Settings", systemImage: "gearshape") }.labelStyle(.iconOnly)
+                if library.ready {
+                    Text("\(activity.active.count) active").font(.callout).foregroundStyle(.secondary)
+                }
+                Menu("More", systemImage: "ellipsis.circle") { commands }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly)
+                    .fixedSize().help("More actions and settings")
             }
             if let stats = library.stats, library.ready {
+                HStack(spacing: 16) {
+                    Label(rate(stats.dlInfoSpeed), systemImage: "arrow.down")
+                        .accessibilityLabel("Download \(rate(stats.dlInfoSpeed))")
+                    Label(rate(stats.upInfoSpeed), systemImage: "arrow.up")
+                        .accessibilityLabel("Upload \(rate(stats.upInfoSpeed))")
+                    Spacer(minLength: 0)
+                    if library.alternate {
+                        Image(systemName: "tortoise").accessibilityLabel("Alternative speed limits")
+                    }
+                }.monospacedDigit().font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 if library.network.blocked {
                     NetworkNotice(library: library)
                 } else if case .bound(let name) = library.network {
                     Label("Interface · \(name)", systemImage: "network").foregroundStyle(.secondary)
                 }
-                HStack(spacing: 18) {
-                    Label(rate(stats.dlInfoSpeed), systemImage: "arrow.down.circle.fill").foregroundStyle(
-                        .blue)
-                    Label(rate(stats.upInfoSpeed), systemImage: "arrow.up.circle.fill").foregroundStyle(
-                        .green)
-                    Spacer()
-                    Text("\(library.torrents.count) total").foregroundStyle(.secondary)
-                }.monospacedDigit().font(.callout)
+                if !library.lowSpace.isEmpty {
+                    issue("Low disk space", symbol: "externaldrive.badge.exclamationmark") {
+                        library.section = .transfers(.all)
+                    }
+                }
+                if activity.failures > 0 {
+                    issue("Transfer errors (\(activity.failures))", symbol: "exclamationmark.triangle") {
+                        library.section = .transfers(.errors)
+                    }
+                }
+                if !library.recovery.isEmpty {
+                    issue("Review recovery (\(library.recovery.count))", symbol: "arrow.counterclockwise") {
+                        library.section = .recovery
+                    }
+                }
                 Divider()
                 if library.torrents.isEmpty {
                     Text("No transfers").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(
-                        .vertical, 8)
+                        .vertical, 6)
                 } else {
-                    ScrollView {
-                        LazyVStack(spacing: 12) {
-                            ForEach(rows) { item in
-                                HStack(spacing: 10) {
-                                    Button {
-                                        show()
-                                        library.focus(item.id)
-                                    } label: {
-                                        VStack(spacing: 4) {
-                                            HStack {
-                                                Text(item.name).lineLimit(1).truncationMode(.middle)
-                                                Spacer()
-                                                Text(
-                                                    item.progress,
-                                                    format: .percent.precision(.fractionLength(0))
-                                                ).monospacedDigit()
-                                            }
-                                            TransferProgress(torrent: item)
-                                            HStack {
-                                                Text(library.holds[item.id] ?? item.status).foregroundStyle(
-                                                    item.tint)
-                                                Spacer()
-                                                Text(item.remaining)
-                                            }.font(.caption).foregroundStyle(.secondary)
-                                        }.contentShape(Rectangle())
-                                    }.buttonStyle(.plain)
-                                    Button(
-                                        item.stopped ? "Resume" : "Pause",
-                                        systemImage: item.stopped ? "play.fill" : "pause.fill"
-                                    ) {
-                                        library.act(item.stopped ? .start : .stop, on: [item])
-                                    }.labelStyle(.iconOnly).buttonStyle(.bordered).buttonBorderShape(.circle)
-                                }.frame(height: 52)
-                            }
+                    if !activity.active.isEmpty {
+                        rows(activity.active, limit: expanded ? 2 : 3)
+                    }
+                    if !activity.recent.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Recently completed").font(.caption.weight(.medium)).foregroundStyle(
+                                .secondary)
+                            ForEach(activity.recent) { entry in row(entry, recent: true) }
                         }
-                    }.frame(height: CGFloat(min(4, library.torrents.count)) * 64 - 10)
-                }
-                Divider()
-                HStack {
-                    Button("Pause All", systemImage: "pause.fill") {
-                        library.act(.stop, on: library.torrents.filter { !$0.stopped })
                     }
-                    .disabled(!library.torrents.contains { !$0.stopped })
-                    Button("Resume All", systemImage: "play.fill") {
-                        library.act(.start, on: library.torrents.filter(\.stopped))
-                    }
-                    .disabled(!library.torrents.contains(where: \.stopped))
-                }.controlSize(.small)
-                Toggle(
-                    "Alternative Speed Limits", systemImage: "tortoise",
-                    isOn: Binding(
-                        get: { library.alternate },
-                        set: { _ in library.perform { try await $0.toggleLimits() } })
-                )
-                .toggleStyle(.switch).controlSize(.small)
-                HStack {
-                    Button("Add Torrent…", systemImage: "plus") {
-                        show()
-                        library.openFiles()
-                    }
-                    Spacer()
-                    Button("Add Magnet…", systemImage: "link") {
-                        show()
-                        library.addLink()
-                    }
-                }.disabled(library.addition != nil || library.batch != nil || library.editor != nil)
-                Button(
-                    library.automation.paused ? "Resume Automation" : "Pause Automation",
-                    systemImage: library.automation.paused ? "play.circle" : "pause.circle"
-                ) {
-                    library.toggleAutomation()
-                }.buttonStyle(.plain).foregroundStyle(.secondary)
-                if !library.recovery.isEmpty || !library.lowSpace.isEmpty {
-                    Button("Review Issues", systemImage: "exclamationmark.triangle") {
-                        show()
-                        library.section = library.recovery.isEmpty ? .transfers(.all) : .recovery
+                    if !activity.other.isEmpty {
+                        if activity.active.isEmpty && activity.recent.isEmpty {
+                            rows(activity.other, limit: 4)
+                        } else {
+                            DisclosureGroup(
+                                "Other transfers (\(activity.other.count))", isExpanded: $expanded
+                            ) {
+                                rows(activity.other, limit: 2)
+                            }.font(.callout)
+                        }
                     }
                 }
             } else {
-                Text(library.failure ?? "Open Tideport to view your transfers.").foregroundStyle(.secondary)
+                Text(
+                    library.failure == nil
+                        ? "Open Tideport to view your transfers."
+                        : "Engine unavailable. Open Tideport to reconnect."
+                )
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
             HStack {
-                Button("Show Transfers") { show() }
+                Button("Add Torrent…", systemImage: "plus") {
+                    show()
+                    library.openFiles()
+                }.disabled(!canAdd)
                 Spacer()
-                Button("Quit Tideport") { NSApp.terminate(nil) }.keyboardShortcut("q")
+                Button("Show Transfers") { show() }
             }
         }.padding(16).frame(width: 342)
     }
+
+    private func issue(_ text: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            library.query = ""
+            action()
+            show()
+        } label: {
+            Label(text, systemImage: symbol)
+        }.buttonStyle(.plain).foregroundStyle(.orange)
+    }
+
+    @ViewBuilder private func rows(_ entries: [MenuActivity.Entry], limit: Int) -> some View {
+        if entries.count > limit {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(entries) { entry in row(entry) }
+                }
+            }.frame(height: CGFloat(limit * 66 - 8))
+        } else {
+            VStack(spacing: 10) {
+                ForEach(entries) { entry in row(entry) }
+            }
+        }
+    }
+
+    private func row(_ entry: MenuActivity.Entry, recent: Bool = false) -> some View {
+        MenuTransferRow(
+            library: library, item: entry.item, title: entry.title(privateMode: hideNames), recent: recent
+        ) {
+            show()
+            library.focus(entry.id)
+        }
+    }
+
+    @ViewBuilder private var commands: some View {
+        if library.ready {
+            Button("Add Magnet…") {
+                show()
+                library.addLink()
+            }.disabled(!canAdd)
+            Divider()
+            Button("Pause All") {
+                library.act(.stop, on: library.torrents.filter { !$0.stopped })
+            }.disabled(!library.torrents.contains { !$0.stopped })
+            Button("Resume All") {
+                library.act(.start, on: library.torrents.filter(\.stopped))
+            }.disabled(library.network.blocked || !library.torrents.contains(where: \.stopped))
+            Toggle(
+                "Alternative Speed Limits",
+                isOn: Binding(
+                    get: { library.alternate }, set: { _ in library.perform { try await $0.toggleLimits() } })
+            )
+            Button(library.automation.paused ? "Resume Automation" : "Pause Automation") {
+                library.toggleAutomation()
+            }
+            Divider()
+        }
+        SettingsLink { Text("Settings…") }
+        Button("Quit Tideport") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
     private func show() {
-        openWindow(id: "transfers")
-        NSApp.activate()
+        dismiss()
+        showTransfers(using: openWindow)
+    }
+}
+
+@MainActor func showTransfers(using openWindow: OpenWindowAction) {
+    if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    openWindow(id: "transfers")
+    NSApp.activate()
+}
+
+private struct MenuTransferRow: View {
+    let library: Library
+    let item: Torrent
+    let title: String
+    let recent: Bool
+    let show: () -> Void
+    @State private var hovering = false
+    private enum Control { case transfer, toggle, finder }
+    @FocusState private var focused: Control?
+
+    private var detail: String {
+        if library.holds[item.id] != nil { return "On hold" }
+        if library.network.blocked { return "Network paused" }
+        if item.complete && item.upspeed > 0 { return "Seeding · \(rate(item.upspeed))" }
+        if item.dlspeed > 0 {
+            let speed = rate(item.dlspeed)
+            return item.remaining == "—" ? speed : "\(speed) · \(item.remaining) remaining"
+        }
+        return item.status
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: show) {
+                if recent {
+                    Label(title, systemImage: "checkmark").font(.callout).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                } else {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack {
+                            Text(title).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 4)
+                            Text(item.progress, format: .percent.precision(.fractionLength(0)))
+                                .monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        TransferProgress(torrent: item)
+                        Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }.contentShape(Rectangle())
+                }
+            }.buttonStyle(.plain).focused($focused, equals: .transfer)
+            if hovering || focused != nil {
+                HStack(spacing: 8) { actions }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .transition(.opacity)
+            }
+        }
+        .frame(height: recent ? 20 : 56)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .contextMenu { actions }
+        .accessibilityActions { actions }
+    }
+
+    @ViewBuilder private var actions: some View {
+        Button(item.stopped ? "Resume" : "Pause", systemImage: item.stopped ? "play.fill" : "pause.fill") {
+            library.act(item.stopped ? .start : .stop, on: [item])
+        }.focused($focused, equals: .toggle).disabled(item.stopped && library.network.blocked).help(
+            item.stopped ? "Resume" : "Pause")
+        Button("Show in Finder", systemImage: "folder") {
+            guard let url = item.localURL() else {
+                show()
+                library.errorMessage = "This item isn’t available on disk."
+                return
+            }
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        }.focused($focused, equals: .finder).help("Show in Finder")
     }
 }
 

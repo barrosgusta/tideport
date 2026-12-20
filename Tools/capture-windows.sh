@@ -44,7 +44,7 @@ while kill -0 "$launcher" 2>/dev/null; do
 done
 wait "$launcher"
 if [[ -e "$out/error.txt" ]]; then cat "$out/error.txt" >&2; exit 1; fi
-for image in "$out"/{transfers,transfers-narrow,automation,connection}-{light,dark}.png; do
+for image in "$out"/{transfers,transfers-narrow,automation,menu-bar,connection}-{light,dark}.png; do
     test -s "$image"
 done
 review=$(mktemp -d "$PWD/build/screenshots.XXXXXXXX")

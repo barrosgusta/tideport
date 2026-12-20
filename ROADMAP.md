@@ -16,8 +16,9 @@ These are proposals. Priorities and version assignments can change.
 
 | Target | Possible scope |
 | --- | --- |
-| 0.8 | Opt-in remote control with explicit access controls |
-| 0.9 | Profile migration, localization and testing with large libraries |
+| 0.8 | Live menu bar activity, quick controls, privacy and silent background startup |
+| 0.9 | Opt-in remote control with explicit access management |
+| 0.10 | Profile migration, localization and performance with large libraries |
 | 1.0 | Developer ID signing, notarization, verified updates and documented recovery |
 
 [Suggest a use case](https://github.com/barrosgusta/tideport/issues/new/choose) or read the [release process](RELEASING.md).

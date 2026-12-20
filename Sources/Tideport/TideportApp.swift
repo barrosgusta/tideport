@@ -7,7 +7,38 @@ import UserNotifications
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     var library: Library?
-    var showWindow: (() -> Void)?
+    var showWindow: (() -> Void)? {
+        didSet {
+            if pendingOpen, let showWindow {
+                pendingOpen = false
+                Task { showWindow() }
+            }
+        }
+    }
+    private var pendingOpen = false
+    private var transfersOpen = false
+
+    func updateDock(windowOpen: Bool? = nil) {
+        if let windowOpen { transfersOpen = windowOpen }
+        let defaults = UserDefaults.standard
+        let policy = Self.dockPolicy(
+            background: defaults.bool(forKey: "backgroundTransfers"),
+            hideDock: defaults.bool(forKey: "hideDockWhenClosed"),
+            windowOpen: transfersOpen)
+        if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
+    }
+
+    static func dockPolicy(background: Bool, hideDock: Bool, windowOpen: Bool)
+        -> NSApplication.ActivationPolicy
+    {
+        background && hideDock && !windowOpen ? .accessory : .regular
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !transfersOpen, let showWindow else { return true }
+        showWindow()
+        return false
+    }
     private var launchedAtLogin = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -82,11 +113,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     @objc private func toggleLimits() { library?.perform { try await $0.toggleLimits() } }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if (launchedAtLogin || Self.isLoginLaunch())
-            && UserDefaults.standard.bool(forKey: "backgroundTransfers")
+        // A background-enabled launch suppresses automatic window creation. Only
+        // an explicit launch should put the transfer window on screen.
+        if UserDefaults.standard.bool(forKey: "backgroundTransfers")
             && UserDefaults.standard.bool(forKey: "noticeShown")
         {
-            NSApp.hide(nil)
+            if launchedAtLogin || Self.isLoginLaunch() {
+                updateDock()
+            } else if let showWindow {
+                Task { showWindow() }
+            } else {
+                pendingOpen = true
+            }
         }
         let center = NSWorkspace.shared.notificationCenter
         for name in [
@@ -140,13 +178,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var library = Library()
     @AppStorage("backgroundTransfers") private var background = false
+    @AppStorage("hideDockWhenClosed") private var hideDock = false
+    @AppStorage("hideTransferNames") private var hideNames = false
+    @AppStorage("menuBarSpeeds") private var menuSpeeds = false
     @AppStorage("inspector") private var inspecting = false
     @AppStorage("noticeShown") private var accepted = false
     @Environment(\.openWindow) private var openWindow
 
     var body: some Scene {
         Window("Tideport", id: "transfers") {
-            Group {
+            ZStack {
                 if !accepted {
                     WelcomeView(accepted: $accepted)
                 } else if let failure = library.failure {
@@ -167,20 +208,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 }
             }
             .frame(minWidth: LibraryView.minimumWindowWidth, minHeight: 520)
-            .task(id: accepted) {
-                delegate.library = library
-                delegate.showWindow = { [openWindow] in
-                    openWindow(id: "transfers")
-                    NSApp.activate()
-                }
-                guard accepted else { return }
-                library.startMonitoring()
-            }
-            .onChange(of: library.ready) { _, _ in delegate.deliverPendingNotification() }
+            .onAppear { delegate.updateDock(windowOpen: true) }
+            .onDisappear { delegate.updateDock(windowOpen: false) }
             .onOpenURL { url in
                 openWindow(id: "transfers")
                 library.receive(url)
             }
+        }
+        .defaultLaunchBehavior(accepted && background ? .suppressed : .automatic)
+        .restorationBehavior(accepted && background ? .disabled : .automatic)
+        .onChange(of: accepted, initial: true) {
+            delegate.library = library
+            delegate.showWindow = { [openWindow] in showTransfers(using: openWindow) }
+            if accepted { library.startMonitoring() }
+        }
+        .onChange(of: library.ready) { delegate.deliverPendingNotification() }
+        .onChange(of: hideDock) { delegate.updateDock() }
+        .onChange(of: background) {
+            delegate.updateDock()
+            if !background { delegate.showWindow?() }
         }
         .defaultSize(width: 1140, height: 774)
         .windowResizability(.contentMinSize)
@@ -196,12 +242,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 }
             }
             CommandGroup(replacing: .newItem) {
-                Button("Create Torrent…", systemImage: "doc.badge.gearshape") { library.creator = true }
-                    .keyboardShortcut("n").disabled(!library.ready || library.addition != nil)
-                Button("Open Torrent…", systemImage: "doc.badge.plus") { library.openFiles() }
-                    .keyboardShortcut("o").disabled(!library.ready || library.addition != nil)
-                Button("Add Link…", systemImage: "link") { library.addLink() }
-                    .keyboardShortcut("l").disabled(!library.ready || library.addition != nil)
+                Button("Create Torrent…", systemImage: "doc.badge.gearshape") {
+                    delegate.showWindow?()
+                    library.creator = true
+                }
+                .keyboardShortcut("n").disabled(!library.ready || library.addition != nil)
+                Button("Open Torrent…", systemImage: "doc.badge.plus") {
+                    delegate.showWindow?()
+                    library.openFiles()
+                }
+                .keyboardShortcut("o").disabled(!library.ready || library.addition != nil)
+                Button("Add Link…", systemImage: "link") {
+                    delegate.showWindow?()
+                    library.addLink()
+                }
+                .keyboardShortcut("l").disabled(!library.ready || library.addition != nil)
                 Button("Refresh Transfers", systemImage: "arrow.clockwise") {
                     Task { await library.refresh(reset: true) }
                 }
@@ -222,8 +277,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
 
         Settings { PreferencesView(library: library) }.windowToolbarStyle(.expanded)
-        MenuBarExtra("Tideport", systemImage: "arrow.up.arrow.down.circle", isInserted: $background) {
-            MenuPanel(library: library)
+        MenuBarExtra(isInserted: $background) {
+            MenuPanel(library: library, hideNames: hideNames)
+        } label: {
+            let status = MenuBarStatus(library: library, showSpeeds: menuSpeeds)
+            Image(systemName: status.symbol).accessibilityLabel("Tideport")
+            if !status.text.isEmpty { Text(verbatim: status.text).monospacedDigit() }
         }.menuBarExtraStyle(.window)
     }
 }

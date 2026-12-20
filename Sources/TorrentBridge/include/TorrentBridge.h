@@ -11,7 +11,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface TPStatus : NSObject
 @property (copy) NSString *identifier, *name, *state, *problem, *path;
-@property int64_t size, downloaded, uploaded, downRate, upRate, added, lastActive, finishedSeconds;
+@property int64_t size, downloaded, uploaded, downRate, upRate, added, lastActive, finishedSeconds, completed;
 @property int seeds, leeches, position;
 @property BOOL sequential, metadata;
 @property double progress;

@@ -69,6 +69,7 @@ private func waitFor(_ engine: Engine, matching predicate: (Torrent) -> Bool) as
         let output = destination.appending(path: "Sample.bin")
         let row = try await waitFor(receiver) { $0.complete && fm.fileExists(atPath: output.path) }
         #expect(row.seqDl && row.tags == "Test")
+        #expect((row.completedOn ?? 0) > 0)
         #expect(try Data(contentsOf: output) == bytes)
         #expect(!fm.fileExists(atPath: incoming.appending(path: "Sample.bin").path))
         #expect(try await receiver.files(key).first?.progress == 1)
@@ -82,6 +83,7 @@ private func waitFor(_ engine: Engine, matching predicate: (Torrent) -> Bool) as
         try await restarted.start(profile: library)
         let restored = try await waitFor(restarted) { $0.stopped && $0.complete }
         #expect(restored.tags == "Test" && restored.hash == id)
+        #expect(restored.completedOn == row.completedOn)
         try await restarted.perform(.start, ids: [id])
         _ = try await waitFor(restarted) { $0.status == "Seeding" }
         try await restarted.perform(.remove(deleteFiles: false), ids: [id])

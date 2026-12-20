@@ -7,6 +7,9 @@ import UserNotifications
 struct IntegrationSettings: View {
     @Binding var options: IntegrationOptions
     @AppStorage("backgroundTransfers") private var background = false
+    @AppStorage("menuBarSpeeds") private var showSpeeds = false
+    @AppStorage("hideTransferNames") private var hideNames = false
+    @AppStorage("hideDockWhenClosed") private var hideDock = false
     @State private var status = SMAppService.mainApp.status
     @State private var updating = false
     @State private var error: String?
@@ -34,6 +37,17 @@ struct IntegrationSettings: View {
                     "Startup settings take effect immediately. Login requires the installed app and keeps the menu bar enabled."
                 )
             }
+            Section {
+                Toggle("Show speeds beside the menu bar icon", isOn: $showSpeeds)
+                Toggle("Hide transfer names in the menu bar", isOn: $hideNames)
+                Toggle("Hide Dock icon when the Transfers window closes", isOn: $hideDock)
+            } header: {
+                Text("Menu Bar")
+            } footer: {
+                Text(
+                    "These settings apply immediately. Choose Show Transfers to bring the Dock icon back. Notification privacy is separate."
+                )
+            }.disabled(!background)
             Section("Dock") {
                 Toggle("Show download progress", isOn: $options.dockProgress)
                 Toggle("Show active download count", isOn: $options.dockCount)

@@ -59,9 +59,18 @@ The first successful scan after subscription, an automatic RSS rule change or re
 
 ## macOS integration
 
-**Settings → macOS** controls the menu bar, launch at login, Dock progress and notifications. Notification previews can display filenames. Login, notifications, and power options are off by default.
+Turn on **Settings → macOS → Continue transfers in the menu bar** to keep Tideport running when you close the Transfers window. Transfers, watched folders, RSS and schedules use the same process and respect your network and automation settings. **More (…) → Quit Tideport** saves progress and stops the engine.
 
-- Manage individual transfers, paste a magnet, open a torrent or switch speed limits from the menu bar.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/menu-bar-dark.png">
+  <img src="docs/screenshots/menu-bar-light.png" width="444" alt="Tideport menu bar panel with two active transfers, both speeds and two recent completions">
+</picture>
+
+- The menu bar icon counts transfers sending or receiving data. Enable speeds beside it for compact download and upload rates in bytes per second. For example, **↓5.3M** means 5.3 MB/s.
+- Click a row to select it in Transfers. Hover, use keyboard focus or open its contextual menu to pause, resume or reveal files in Finder. Expand **Other transfers** for paused and queued items. **More (…)** includes magnets, bulk controls, speed limits, automation and settings.
+- **Hide transfer names** replaces names with numbered labels in this panel. The main window, Finder and notification previews can still display filenames.
+- Optionally hide the Dock icon when the window closes. **Show Transfers** brings it back. **Start in the menu bar at login** starts the installed app silently after first-run setup. These options are off by default.
+- On wake, Tideport rechecks the selected network interface and mounted drives. Review any connection, storage or recovery warnings before resuming.
 - Use the Dock shortcut menu to pause, resume or add a magnet. The badge counts active downloads. The progress bar weights them by selected size.
 - Right-click a completed file in the inspector for Quick Look, Open or Show in Finder.
 - Enable battery pausing or prevent idle sleep during active downloads. Automatic resume respects manual stops and storage holds.

@@ -121,7 +121,7 @@ static NSArray<TPFile *> *list(lt::torrent_info const& info, TransferHandle cons
 
 static Settings configuration(Options opts, bool local, NSString *device, bool blocked) {
     Settings s;
-    s.set_str(Settings::user_agent, "Tideport/0.7.0");
+    s.set_str(Settings::user_agent, "Tideport/0.8.0");
     auto port = std::to_string(local ? 0 : opts[@"port"].intValue);
     std::string listen = local ? "127.0.0.1:0" : "0.0.0.0:" + port + ",[::]:" + port;
     std::string outgoing = local ? "127.0.0.1" : "";
@@ -177,6 +177,7 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
     r.sequential = bool(s.flags & flags::sequential_download);
     r.metadata = s.has_metadata;
     r.finishedSeconds = s.finished_duration.count();
+    r.completed = s.completed_time;
     bool done = s.has_metadata && s.is_finished;
     r.progress = done ? 1.0 : (s.total_wanted > 0 ? double(s.total_wanted_done) / s.total_wanted : 0);
     if (s.errc) r.state = @"error";
