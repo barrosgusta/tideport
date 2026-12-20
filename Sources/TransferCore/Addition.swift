@@ -47,17 +47,30 @@ package struct Addition: Identifiable {
         if !folder.isEmpty { destination = folder }
     }
 
+    package var storagePaths: [String] {
+        [destination, temporaryFolder, completion.folder.isEmpty ? nil : completion.folder].compactMap { $0 }
+    }
+
+    // The sheet and final admission check must agree, including temporary and completion folders.
+    package func storageProblem(in readings: [String: Destination]) -> String? {
+        let required = selectedSize
+        for path in storagePaths {
+            guard let check = readings[path] else { return "Checking storage…" }
+            if let problem = check.problem { return "\(problem) (\(path))" }
+            guard let required else { continue }
+            guard let available = check.available else { return "Cannot read free space in \(path)." }
+            if required > available {
+                return
+                    "\(bytes(required - available)) more needed in \(path). Choose another folder or select fewer files."
+            }
+        }
+        return nil
+    }
+
     package func checkStorage() async throws {
-        for path in [destination, temporaryFolder, completion.folder.isEmpty ? nil : completion.folder]
-            .compactMap({ $0 })
-        {
-            let check = await Destination.inspect(path)
-            if let problem = check.problem {
-                throw EngineFailure.rejected("\(problem) (\(path))")
-            }
-            if let available = check.available, let selectedSize, selectedSize > available {
-                throw EngineFailure.rejected("Insufficient free space in \(path).")
-            }
+        let readings = await Destination.readings(for: storagePaths)
+        if let problem = storageProblem(in: readings) {
+            throw EngineFailure.rejected(problem)
         }
     }
 

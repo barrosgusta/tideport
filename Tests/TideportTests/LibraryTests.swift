@@ -9,6 +9,14 @@ import TransferCore
 
 private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"]
 
+@MainActor private func transferList(in view: NSView, rows: Int) -> NSTableView? {
+    if let table = view as? NSTableView, table.numberOfRows == rows { return table }
+    for child in view.subviews {
+        if let table = transferList(in: child, rows: rows) { return table }
+    }
+    return nil
+}
+
 @Test @MainActor func selectionFollowsVisibility() throws {
     let library = try sampleLibrary()
     library.selection = [library.torrents[0].id, library.torrents[1].id]
@@ -33,10 +41,14 @@ private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"
     _ = NSApplication.shared
     // Exercise a width below the minimum transfer pane as an extra check for compact rows.
     for (name, width, height) in [
-        ("light", 960, 544), ("dark", 960, 544), ("narrow", 550, 520), ("compact", 260, 464),
+        ("light", 960, 544), ("dark", 960, 544), ("single-light", 960, 544), ("single-dark", 960, 544),
+        ("narrow", 550, 520), ("compact", 260, 464),
     ] {
         let library = try sampleLibrary()
-        let appearance = try #require(NSAppearance(named: name == "dark" ? .darkAqua : .aqua))
+        let single = name.hasPrefix("single-")
+        let dark = name.hasSuffix("dark")
+        if single { library.torrents = Array(library.torrents.prefix(1)) }
+        let appearance = try #require(NSAppearance(named: dark ? .darkAqua : .aqua))
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: width, height: height),
             styleMask: [.borderless], backing: .buffered, defer: false)
@@ -45,18 +57,22 @@ private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"
         let list = VStack(spacing: 0) {
             TransferTable(library: library)
             Divider()
-            if width > 600 {
+            if width > 600 && !single {
                 SpeedHistory(library: library)
                 Divider()
             }
             StatusBar(library: library)
         }.background(Color(nsColor: .windowBackgroundColor)).environment(
-            \.colorScheme, name == "dark" ? .dark : .light)
+            \.colorScheme, dark ? .dark : .light)
         let view = NSHostingView(rootView: list)
         window.contentView = view
         window.layoutIfNeeded()
         try await Task.sleep(for: .milliseconds(200))
         view.layoutSubtreeIfNeeded()
+        if width > 830 {
+            let table = try #require(transferList(in: view, rows: library.torrents.count))
+            #expect(!table.usesAlternatingRowBackgroundColors)
+        }
         let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.displayIfNeeded()
         if let context = NSGraphicsContext(bitmapImageRep: rep), let layer = view.layer {
@@ -132,14 +148,7 @@ private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"
     try await settle()
     #expect(split.bounds.width == 770)
     #expect((180...300).contains(sidebar.frame.width))
-    func transferList(in view: NSView) -> NSTableView? {
-        if let table = view as? NSTableView, table.numberOfRows == sample.torrents.count { return table }
-        for child in view.subviews {
-            if let table = transferList(in: child) { return table }
-        }
-        return nil
-    }
-    let list = try #require(transferList(in: controller.view))
+    let list = try #require(transferList(in: controller.view, rows: sample.torrents.count))
     let viewport = try #require(list.enclosingScrollView)
     #expect(viewport.frame.height > 150)
     #expect(list.frame.width >= 240)

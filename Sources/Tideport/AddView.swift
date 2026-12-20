@@ -12,13 +12,11 @@ struct AddView: View {
     @State private var failure: String?
     @State private var request: String?
     @State private var tree = [PreviewNode]()
-    @State private var destination: Destination?
+    @State private var readings = [String: Destination]()
 
     private var duplicate: Torrent? { draft.duplicate(in: library.torrents) }
-    private var insufficientSpace: Bool {
-        guard let selected = draft.selectedSize, let available = destination?.available else { return false }
-        return selected > available
-    }
+    private var checked: Bool { draft.storagePaths.allSatisfy { readings[$0] != nil } }
+    private var storageProblem: String? { checked ? draft.storageProblem(in: readings) : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -47,9 +45,15 @@ struct AddView: View {
                 GridRow {
                     Text("")
                     HStack(spacing: 6) {
-                        if let size = draft.selectedSize { Text("\(bytes(size)) selected") }
-                        if let available = destination?.available { Text("\(bytes(available)) available") }
-                    }.font(.caption).foregroundStyle(insufficientSpace ? Color.red : Color.secondary)
+                        if let size = draft.selectedSize {
+                            Text("\(bytes(size)) selected")
+                        } else if draft.file == nil && Addition.accepts(draft.link) {
+                            Text("Size unknown")
+                        }
+                        if let available = readings[draft.destination]?.available {
+                            Text("\(bytes(available)) available")
+                        }
+                    }.font(.caption).foregroundStyle(storageProblem != nil ? Color.red : Color.secondary)
                 }
                 GridRow {
                     Text("Name")
@@ -128,14 +132,8 @@ struct AddView: View {
             if let duplicate {
                 Label("Already in your library · \(duplicate.name)", systemImage: "doc.on.doc")
                     .foregroundStyle(.secondary).lineLimit(2)
-            } else if let error = destination?.problem ?? failure {
+            } else if let error = storageProblem ?? failure {
                 Text(error).foregroundStyle(.red).textSelection(.enabled).lineLimit(3)
-            } else if insufficientSpace {
-                Label(
-                    "Choose a larger drive or select fewer files.",
-                    systemImage: "externaldrive.badge.exclamationmark"
-                )
-                .foregroundStyle(.red)
             }
             Divider()
             HStack {
@@ -148,21 +146,12 @@ struct AddView: View {
                     }.keyboardShortcut(.defaultAction)
                 } else {
                     Button("Add") { submit() }.keyboardShortcut(.defaultAction)
-                        .disabled(
-                            !draft.valid || request != nil || destination == nil
-                                || destination?.problem != nil || insufficientSpace)
+                        .disabled(!draft.valid || request != nil || !checked || storageProblem != nil)
                 }
             }
         }
         .padding(22).frame(width: 560).disabled(busy).interactiveDismissDisabled(busy)
-        .task(id: draft.destination) {
-            destination = nil
-            let path = draft.destination
-            try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled else { return }
-            let result = await Destination.inspect(path)
-            if !Task.isCancelled { destination = result }
-        }
+        .modifier(WatchStorage(paths: draft.storagePaths, readings: $readings, paused: busy))
         .task(id: request) {
             guard draft.metadata == nil && (draft.file != nil || request != nil) else { return }
             await fetchPreview(request)
@@ -196,7 +185,7 @@ struct AddView: View {
                 Text(
                     request != nil
                         ? "Getting file names and sizes…"
-                        : "Preview contacts the source or peers to get file names and sizes before you add the transfer."
+                        : "Use Preview Files to check if the download fits. This contacts the source or peers."
                 )
                 .font(.caption).foregroundStyle(.secondary)
             }
@@ -247,9 +236,9 @@ struct AddView: View {
         Task {
             defer { busy = false }
             do {
-                destination = await Destination.inspect(draft.destination)
-                guard destination?.problem == nil, !insufficientSpace, duplicate == nil else { return }
-                try await draft.checkStorage()
+                failure = nil
+                readings = await Destination.readings(for: draft.storagePaths)
+                guard storageProblem == nil, duplicate == nil else { return }
                 let id = try await library.engine.add(draft)
                 library.pendingSelection = id
                 reveal(id)

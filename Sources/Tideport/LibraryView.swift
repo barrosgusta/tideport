@@ -238,7 +238,7 @@ struct TransferTable: View {
                         Image(systemName: torrent.symbol).font(.title2).foregroundStyle(torrent.tint)
                         VStack(alignment: .leading, spacing: 5) {
                             HStack {
-                                Text(torrent.name).lineLimit(1).truncationMode(.middle)
+                                Text(torrent.name).lineLimit(1).truncationMode(.middle).help(torrent.name)
                                 Spacer()
                                 Text(torrent.progress, format: .percent.precision(.fractionLength(0)))
                                     .font(.caption).monospacedDigit()
@@ -264,11 +264,11 @@ struct TransferTable: View {
                             Image(systemName: torrent.symbol).foregroundStyle(torrent.tint)
                                 .font(.title3).accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(torrent.name).lineLimit(1).truncationMode(.middle)
+                                Text(torrent.name).lineLimit(1).truncationMode(.middle).help(torrent.name)
                                 Text(status(torrent)).font(.caption).foregroundStyle(torrent.tint)
                             }
-                        }.padding(.vertical, 4)
-                    }.width(min: 165, ideal: 230).customizationID("name")
+                        }.padding(.vertical, 6)
+                    }.width(min: 165, ideal: 250).customizationID("name")
                     TableColumn("Progress", value: \.progress) { item in
                         HStack {
                             TransferProgress(torrent: item)
@@ -279,6 +279,8 @@ struct TransferTable: View {
                     transferColumns
                     additionalColumns
                 }
+                .alternatingRowBackgrounds(.disabled)
+                .monospacedDigit()
             }
         }
         .onGeometryChange(for: Bool.self) {
@@ -399,7 +401,7 @@ struct StatusBar: View {
                 HStack(spacing: 12) {
                     Label(stats.connectionStatus.capitalized, systemImage: "network")
                         .help("DHT nodes · \(stats.dhtNodes)")
-                    Text("\(library.torrents.count) transfers")
+                    Text(library.torrents.count == 1 ? "1 transfer" : "\(library.torrents.count) transfers")
                     Spacer(minLength: 0)
                     Button("Transfer Speeds", systemImage: "chart.xyaxis.line") {
                         library.showSpeeds.toggle()
