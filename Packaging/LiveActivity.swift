@@ -10,7 +10,9 @@ import WidgetKit
         } dynamicIsland: { context in
             let state = context.state
             let label = context.isStale ? "Download progress is out of date" : state.summary
-            let progress = context.isStale || state.outcome != nil ? "—" : "\(state.percent)%"
+            let progress =
+                context.isStale
+                ? "—" : state.outcome == nil ? "\(state.percent)%" : (state.percent == 100 ? "✓" : "—")
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     Label("Tideport", systemImage: "sailboat.fill").accessibilityLabel("Tideport")

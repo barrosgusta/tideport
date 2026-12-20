@@ -50,7 +50,7 @@ Network tests use two isolated libtorrent sessions and a simulated interface inv
 
 For a hands-on VPN check, use a disposable profile and controlled peers on a test machine. Identify the tunnel, select it in Connection settings and apply. Disconnect the test VPN during a transfer, check that transfers and uploads pause, then reconnect. Verify that Tideport waits for confirmation and that an individually stopped transfer remains stopped. Repeat with the window closed and after relaunch. Check the egress path independently if the VPN leaves its interface active.
 
-Live Activity tests cover privacy, final content, permission changes, expired controls, link validation and targeted pause and resume using a local-only session. On macOS 27.3 or later, test controls from an expanded system activity in a packaged app as well. Calling an intent directly can't verify system delivery.
+Live Activity tests cover privacy, final content, stall recovery, menu modes, permission changes, expired controls, title and control links and targeted pause and resume using a local-only session. On macOS 27.3 or later, test controls from an expanded system activity in a packaged app as well. Calling an intent directly can't verify system delivery.
 
 For packaging changes also verify the [DMG](RELEASING.md). CI checks local links, PR naming, screenshots, lint, loopback tests, the app bundle and the installer. Run `bash Tools/check-public.sh` to recheck public access and the current download. This network check also runs weekly. The offline checker and its license are copied from [engineering-guidelines](https://github.com/barrosgusta/engineering-guidelines/tree/main/tools).
 
@@ -63,8 +63,8 @@ On a 2× display, run `Tools/capture-windows.sh` in a graphical session with per
 | `transfers` | 1140 × 774 | All Transfers with speed history |
 | `transfers-narrow` | 770 × 700 | All Transfers in compact layout |
 | `automation` | 960 × 700 | Rules with an RSS rule and a Smart Folder |
-| `menu-bar` | 300 × content height | Live activity and two recent completions in a native sample panel |
-| `live-activity` | 300 × content height | The extension’s download card with one running and one paused sample |
+| `menu-bar` | 300 × content height | Fallback dashboard with active transfers and two recent completions |
+| `live-activity` | 300 × content height | The extension’s download card with a running and a paused sample and three more downloads |
 | `connection` | 620 × 664 | Connection settings with an unavailable sample tunnel |
 
 The tool captures the active window with `screencapture -l` in English, light and dark modes. Follow the [native window guide](https://github.com/barrosgusta/engineering-guidelines/blob/main/screenshots.md) for manual captures. Inspect both appearances at README size, including the title bar, controls, rounded corners, transparency and full shadow. Check for personal data. Copy only reviewed original PNGs into [docs/screenshots](docs/screenshots) using `<view>-light.png` and `<view>-dark.png`. Offscreen test images stay in `build/screens`.

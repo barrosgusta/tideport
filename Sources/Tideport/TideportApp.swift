@@ -255,24 +255,30 @@ private struct TransferWindowReader: NSViewRepresentable {
     @AppStorage("backgroundTransfers") private var background = false
     @AppStorage("hideDockWhenClosed") private var hideDock = false
     @AppStorage("hideTransferNames") private var hideNames = false
-    @AppStorage("showLiveDownloads") private var live = false
+    @AppStorage("showLiveDownloads") private var live: Bool?
     @AppStorage("menuBarSpeeds") private var menuSpeeds = false
     @AppStorage("inspector") private var inspecting = false
     @AppStorage("noticeShown") private var accepted = false
     @Environment(\.openWindow) private var openWindow
 
+    private var liveEnabled: Bool {
+        accepted && live == true && LiveDownloads.supported && LiveDownloads.controls.authorized
+    }
+
     private var liveState: DownloadSnapshot? {
-        guard accepted, background, live, LiveDownloads.supported, LiveDownloads.controls.authorized else {
+        guard liveEnabled else {
             return nil
         }
-        return DownloadSnapshot(library: library, hideNames: hideNames, paused: LiveDownloads.controls.paused)
+        return DownloadSnapshot(
+            library: library, hideNames: hideNames, paused: LiveDownloads.controls.paused,
+            retaining: LiveDownloads.controls.retained)
     }
 
     var body: some Scene {
         Window("Tideport", id: "transfers") {
             ZStack {
                 if !accepted {
-                    WelcomeView(accepted: $accepted)
+                    WelcomeView(accepted: $accepted, live: $live)
                 } else if let failure = library.failure {
                     ContentUnavailableView {
                         Label("Engine Unavailable", systemImage: "exclamationmark.triangle")
@@ -286,6 +292,25 @@ private struct TransferWindowReader: NSViewRepresentable {
                     }
                 } else if library.ready {
                     LibraryView(library: library)
+                        .safeAreaInset(edge: .top, spacing: 0) {
+                            if live == nil && LiveDownloads.supported && LiveDownloads.controls.authorized {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "arrow.down.circle").foregroundStyle(.tint)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Track downloads with Live Activities").fontWeight(.medium)
+                                        Text(
+                                            hideNames
+                                                ? "See progress and pause downloads in the menu bar."
+                                                : "See download names, progress and pause controls in the menu bar."
+                                        )
+                                        .font(.callout).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button("Not Now") { live = false }
+                                    Button("Enable") { live = true }.buttonStyle(.borderedProminent)
+                                }.padding(12).background(.bar)
+                            }
+                        }
                 } else {
                     ProgressView("Restoring transfers…")
                 }
@@ -296,7 +321,10 @@ private struct TransferWindowReader: NSViewRepresentable {
             .onDisappear { delegate.updateDock(windowOpen: false) }
             .onOpenURL { url in
                 if url.scheme == DownloadLink.scheme {
-                    LiveDownloads.open(url)
+                    LiveDownloads.open(url) { id in
+                        delegate.showWindow?()
+                        library.focus(id)
+                    }
                     return
                 }
                 openWindow(id: "transfers")
@@ -377,18 +405,41 @@ private struct TransferWindowReader: NSViewRepresentable {
                 .onAppear { delegate.settingsVisibility(true) }
                 .onDisappear { delegate.settingsVisibility(false) }
         }.windowToolbarStyle(.expanded)
-        MenuBarExtra(isInserted: $background) {
+        MenuBarExtra(isInserted: insertion(.commands)) {
+            TransferMenu(library: library) { delegate.showWindow?() }
+        } label: {
+            statusLabel
+        }.menuBarExtraStyle(.menu)
+        MenuBarExtra(isInserted: insertion(.dashboard)) {
             MenuPanel(library: library, hideNames: hideNames) { delegate.showWindow?() }
         } label: {
-            let status = MenuBarStatus(library: library, showSpeeds: menuSpeeds)
-            Image(systemName: status.symbol).accessibilityLabel("Tideport")
-            if !status.text.isEmpty { Text(verbatim: status.text).monospacedDigit() }
+            statusLabel
         }.menuBarExtraStyle(.window)
+    }
+
+    // Scene styles have different concrete types. Only insert the current one.
+    private func insertion(_ mode: TransferMenuMode) -> Binding<Bool> {
+        let selected = TransferMenuMode(background: background, liveEnabled: liveEnabled)
+        return Binding(
+            get: { selected == mode },
+            set: { inserted in
+                if !inserted && selected == mode { background = false }
+            })
+    }
+
+    @ViewBuilder private var statusLabel: some View {
+        let status = MenuBarStatus(
+            library: library, showSpeeds: menuSpeeds,
+            activityVisible: LiveDownloads.controls.visible)
+        Image(systemName: status.symbol).accessibilityLabel("Tideport")
+        if !status.text.isEmpty { Text(verbatim: status.text).monospacedDigit() }
     }
 }
 
 struct WelcomeView: View {
     @Binding var accepted: Bool
+    @Binding var live: Bool?
+    @State private var offerLive = false
 
     var body: some View {
         VStack(spacing: 18) {
@@ -405,9 +456,15 @@ struct WelcomeView: View {
                 )
                 .padding(.top, 4)
             }
+            if LiveDownloads.supported && live == nil {
+                Toggle("Show download names and progress in a Live Activity", isOn: $offerLive)
+            }
             HStack {
                 Button("Quit") { NSApp.terminate(nil) }.keyboardShortcut(.cancelAction)
-                Button("Continue") { accepted = true }.keyboardShortcut(.defaultAction)
+                Button("Continue") {
+                    if LiveDownloads.supported && live == nil { live = offerLive }
+                    accepted = true
+                }.keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
             }.controlSize(.large)
         }.multilineTextAlignment(.center).frame(maxWidth: 460).padding(32)

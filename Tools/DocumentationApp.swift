@@ -134,7 +134,7 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
                 .init(
                     name: "OpenStreetMap Brazil", percent: 42, detail: "Paused",
                     paused: true, token: UUID().uuidString),
-            ], count: 2, percent: 61, privateMode: false)
+            ], count: 5, percent: 61, privateMode: false)
         try await capturePanel(
             "live-activity", width: 300, content: DownloadCard(state: downloads, stale: false))
 

@@ -21,6 +21,7 @@ struct DownloadActivityState: Codable, Hashable, Sendable {
     var outcome: String?
 
     var title: String { count == 1 ? "1 download" : "\(count) downloads" }
+    var additionalCount: Int { max(0, count - rows.count) }
     var summary: String { outcome ?? "\(title), \(percent) percent" }
 
     static func final(completed: Bool) -> Self {
@@ -35,14 +36,16 @@ struct DownloadActivityState: Codable, Hashable, Sendable {
 enum DownloadLink {
     static let scheme = "tideport-activity"
 
-    static func url(_ token: String) -> URL? {
+    enum Destination: String { case download, show }
+
+    static func url(_ token: String, destination: Destination = .download) -> URL? {
         guard let id = UUID(uuidString: token) else { return nil }
-        return URL(string: "\(scheme)://download/\(id.uuidString)")
+        return URL(string: "\(scheme)://\(destination.rawValue)/\(id.uuidString)")
     }
 
-    static func token(_ link: URL) -> String? {
+    static func token(_ link: URL, destination: Destination = .download) -> String? {
         let token = link.lastPathComponent
-        guard url(token)?.absoluteString == link.absoluteString else { return nil }
+        guard url(token, destination: destination)?.absoluteString == link.absoluteString else { return nil }
         return token
     }
 }

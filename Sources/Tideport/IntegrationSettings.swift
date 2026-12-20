@@ -47,16 +47,21 @@ struct IntegrationSettings: View {
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
+                Toggle("Hide transfer names in the menu bar and Live Activities", isOn: $hideNames)
                 Toggle("Show speeds beside the menu bar icon", isOn: $showSpeeds)
-                Toggle("Hide transfer names in the menu bar", isOn: $hideNames)
+                    .disabled(!background)
                 Toggle("Hide Dock icon when all windows close", isOn: $hideDock)
+                    .disabled(!background)
             } header: {
                 Text("Menu Bar")
             } footer: {
-                Text(
-                    "These settings apply immediately. Choose Show Transfers to bring the Dock icon back. Notification privacy is separate."
-                )
-            }.disabled(!background)
+                if LiveDownloads.supported {
+                    Text(
+                        "Live Activities show downloads while Tideport runs. Enable background transfers to keep it running after you close the last window."
+                    )
+                }
+                Text("Choose Show Transfers to restore the Dock icon. Notification privacy is separate.")
+            }
             Section("Dock") {
                 Toggle("Show download progress", isOn: $options.dockProgress)
                 Toggle("Show active download count", isOn: $options.dockCount)

@@ -50,12 +50,20 @@ struct MenuActivity {
     }
 }
 
+enum TransferMenuMode: Equatable {
+    case hidden, commands, dashboard
+
+    init(background: Bool, liveEnabled: Bool) {
+        self = background ? (liveEnabled ? .commands : .dashboard) : .hidden
+    }
+}
+
 struct MenuBarStatus: Equatable {
     let count: Int
     let symbol: String
     let text: String
 
-    @MainActor init(library: Library, showSpeeds: Bool) {
+    @MainActor init(library: Library, showSpeeds: Bool, activityVisible: Bool = false) {
         let available = library.ready && !library.network.blocked
         let rows = library.torrents
         let holds = library.holds
@@ -70,7 +78,7 @@ struct MenuBarStatus: Equatable {
             symbol = count > 0 ? "sailboat.fill" : "sailboat"
         }
         var parts = [String]()
-        if count > 0 { parts.append(String(count)) }
+        if count > 0 && !activityVisible { parts.append(String(count)) }
         if showSpeeds, available, let stats = library.stats {
             parts.append("↓\(Self.compact(stats.dlInfoSpeed)) ↑\(Self.compact(stats.upInfoSpeed))")
         }
