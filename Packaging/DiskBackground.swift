@@ -3,7 +3,9 @@ import AppKit
 
 // Finder supplies the two draggable icons and their labels over this background.
 let folder = URL(fileURLWithPath: CommandLine.arguments[1])
-let canvas = NSRect(x: 0, y: 0, width: 620, height: 360)
+// Anchor the layout to the top. With fewer Finder bars, more of the gradient is visible.
+let canvas = NSRect(x: 0, y: 0, width: 620, height: 484)
+let iconCenterY = canvas.height - 188
 let ink = NSColor(srgbRed: 0.08, green: 0.18, blue: 0.33, alpha: 1)
 let blue = NSColor(srgbRed: 0.04, green: 0.43, blue: 0.84, alpha: 1)
 
@@ -28,7 +30,7 @@ for scale in [1, 2] {
     NSGradient(starting: .white, ending: NSColor(srgbRed: 0.88, green: 0.94, blue: 1, alpha: 1))?
         .draw(in: canvas, angle: 70)
     blue.withAlphaComponent(0.08).setStroke()
-    for center in [NSPoint(x: -40, y: 350), NSPoint(x: 647, y: -5)] {
+    for center in [NSPoint(x: -40, y: canvas.height - 10), NSPoint(x: 647, y: canvas.height - 365)] {
         for radius: CGFloat in stride(from: 65, to: 190, by: 15) {
             let arc = NSBezierPath(
                 ovalIn: NSRect(
@@ -41,11 +43,11 @@ for scale in [1, 2] {
     label("Install Tideport", top: 32, size: 27, weight: .bold, color: ink)
     label("Drag the app to Applications.", top: 73, size: 16, weight: .regular, color: ink)
     let arrow = NSBezierPath()
-    arrow.move(to: NSPoint(x: 282, y: 172))
-    arrow.line(to: NSPoint(x: 338, y: 172))
-    arrow.move(to: NSPoint(x: 322, y: 188))
-    arrow.line(to: NSPoint(x: 338, y: 172))
-    arrow.line(to: NSPoint(x: 322, y: 156))
+    arrow.move(to: NSPoint(x: 282, y: iconCenterY))
+    arrow.line(to: NSPoint(x: 338, y: iconCenterY))
+    arrow.move(to: NSPoint(x: 322, y: iconCenterY + 16))
+    arrow.line(to: NSPoint(x: 338, y: iconCenterY))
+    arrow.line(to: NSPoint(x: 322, y: iconCenterY - 16))
     arrow.lineWidth = 5
     arrow.lineCapStyle = .round
     arrow.lineJoinStyle = .round
