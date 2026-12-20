@@ -17,6 +17,38 @@ private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"
     return nil
 }
 
+@Test(arguments: [278, 550, 796, 829, 830])
+@MainActor func insertingSelectedTransferPreservesRowHeight(width: Int) async throws {
+    _ = NSApplication.shared
+    let library = try sampleLibrary()
+    let rows = library.torrents
+    library.torrents = [rows[1]]
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: width, height: 540), styleMask: [.borderless],
+        backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer { window.close() }
+    let view = NSHostingView(rootView: TransferTable(library: library))
+    window.contentView = view
+    window.layoutIfNeeded()
+    try await Task.sleep(for: .milliseconds(180))
+    let initial = try #require(transferList(in: view, rows: 1))
+    let height = initial.rect(ofRow: 0).height
+    library.torrents = [rows[0], rows[1]]
+    library.selection = [rows[0].id]
+    try await Task.sleep(for: .milliseconds(360))
+    window.layoutIfNeeded()
+    view.layoutSubtreeIfNeeded()
+    let table = try #require(transferList(in: view, rows: 2))
+    let first = table.rect(ofRow: 0)
+    let second = table.rect(ofRow: 1)
+    #expect(table.selectedRow == 0)
+    #expect(first.height >= (width < 830 ? 60 : 36))
+    #expect(first.height == second.height)
+    #expect(first.height == height)
+    #expect(first.maxY <= second.minY)
+}
+
 @Test @MainActor func selectionFollowsVisibility() throws {
     let library = try sampleLibrary()
     library.selection = [library.torrents[0].id, library.torrents[1].id]

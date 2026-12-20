@@ -47,6 +47,10 @@ import TransferCore
         for hide in [false, true] {
             for open in [false, true] {
                 let policy = AppDelegate.dockPolicy(background: background, hideDock: hide, windowOpen: open)
+                #expect(
+                    AppDelegate.dockPolicy(
+                        background: background, hideDock: hide, windowOpen: open, settingsOpen: true)
+                        == .regular)
                 if open || !background || !hide {
                     #expect(policy == .regular)
                 } else {
@@ -57,12 +61,34 @@ import TransferCore
     }
 }
 
+@Test @MainActor func liveActivityIncludesOnlyCurrentDownloads() throws {
+    let library = try sampleLibrary()
+    let item = try #require(library.torrents.first)
+    let state = try #require(DownloadActivityState(library: library, hideNames: false))
+    #expect(state.count == 1 && state.percent == 73)
+    #expect(state.rows.map(\.name) == [item.name])
+    #expect(state.rows.first?.percent == 73)
+    let hidden = try #require(DownloadActivityState(library: library, hideNames: true))
+    #expect(hidden.privateMode && hidden.rows.map(\.name) == ["Download 1"])
+    let data = try JSONEncoder().encode(hidden)
+    #expect(data.count < 4096)
+    let payload = String(decoding: data, as: UTF8.self)
+    for field in [item.name, item.hash, item.savePath, item.category] {
+        #expect(!payload.contains(field))
+    }
+    library.holds[item.id] = "Storage"
+    #expect(DownloadActivityState(library: library, hideNames: false) == nil)
+    library.holds.removeAll()
+    library.network = .unavailable("utun4")
+    #expect(DownloadActivityState(library: library, hideNames: false) == nil)
+}
+
 @Test @MainActor func privateMenuFitsAlongsideWarnings() throws {
     _ = NSApplication.shared
     let library = try sampleLibrary()
     library.network = .confirm("utun4")
     library.lowSpace = ["a private path"]
     let panel = NSHostingView(rootView: MenuPanel(library: library, hideNames: true))
-    #expect(panel.fittingSize.width == 342)
+    #expect(panel.fittingSize.width == 300)
     #expect(panel.fittingSize.height < 600)
 }

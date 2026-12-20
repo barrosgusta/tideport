@@ -68,8 +68,9 @@ Turn on **Settings → macOS → Continue transfers in the menu bar** to keep Ti
 
 - The menu bar icon counts transfers sending or receiving data. Enable speeds beside it for compact download and upload rates in bytes per second. For example, **↓5.3M** means 5.3 MB/s.
 - Click a row to select it in Transfers. Hover, use keyboard focus or open its contextual menu to pause, resume or reveal files in Finder. Expand **Other transfers** for paused and queued items. **More (…)** includes magnets, bulk controls, speed limits, automation and settings.
-- **Hide transfer names** replaces names with numbered labels in this panel. The main window, Finder and notification previews can still display filenames.
-- Optionally hide the Dock icon when the window closes. **Show Transfers** brings it back. **Start in the menu bar at login** starts the installed app silently after first-run setup. These options are off by default.
+- On macOS 27.3 or later, optionally enable **Settings → macOS → Show downloads as a Live Activity**. While downloads are receiving data, macOS can show a separate progress indicator. Expand it for details on up to two downloads. Check **System Settings → Menu Bar → Live Activities** if it doesn't appear. The regular Tideport menu remains available on macOS 27 and later.
+- **Hide transfer names in the menu bar** uses numbered labels in the panel and Live Activity. The main window, Finder and notification previews can still display filenames.
+- **Show Transfers** (⌘0 in the panel) restores the window, clears the search and selects **All Transfers**. You can hide the Dock icon when both Transfers and Settings close. **Start in the menu bar at login** starts the installed app silently after first-run setup. These options are off by default.
 - On wake, Tideport rechecks the selected network interface and mounted drives. Review any connection, storage or recovery warnings before resuming.
 - Use the Dock shortcut menu to pause, resume or add a magnet. The badge counts active downloads. The progress bar weights them by selected size.
 - Right-click a completed file in the inspector for Quick Look, Open or Show in Finder.
@@ -96,7 +97,7 @@ The app reads 0.4 and 0.5 profiles directly. It keeps a backup of the library in
 </picture>
 
 - Open a torrent file, drag in a batch, or paste a magnet or torrent URL. Preview files, select what to keep, check available space, and choose a destination. Previewing a magnet contacts peers.
-- Choose **Category → New Category…** while adding a transfer. Give it a folder to change the destination or leave the folder blank to keep the current one.
+- Choose **Category → New Category…** while adding a transfer. Give it a folder to change the destination or leave the folder blank to keep the current one. The category appears beside the status in both layouts. Enabling the Category column moves it into that column in the wide table.
 - Inspect files, peers, pieces and trackers. Set priorities, queue positions, seeding limits, and normal or alternative rate limits.
 - Manage watched folders, enable RSS in Settings, create torrents, or continue transfers from the menu bar.
 
@@ -104,7 +105,7 @@ Tideport has its own library at `~/Library/Application Support/Tideport` and def
 
 ## Build and test
 
-Use Xcode 27 with Swift 6.4, arm64 Homebrew and libtorrent-rasterbar 2.1.x. Open `Package.swift` in Xcode or run these commands in a fresh checkout.
+Use Xcode 27 with Swift 6.4 (Xcode 27.3 or later for Live Activities), arm64 Homebrew and libtorrent-rasterbar 2.1.x. Open `Package.swift` in Xcode or run these commands in a fresh checkout.
 
 ```sh
 brew install boost libtorrent-rasterbar
@@ -116,7 +117,7 @@ TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings
 
 ## How it works
 
-- [Tideport](Sources/Tideport) owns the SwiftUI windows, menus, inspector and macOS lifecycle.
+- [Tideport](Sources/Tideport) owns the SwiftUI windows, menus, inspector and macOS lifecycle. A [sandboxed WidgetKit extension](Packaging/LiveActivity.swift) displays progress from the app without running another transfer engine.
 - [TransferCore](Sources/TransferCore) serializes work on an engine actor. It stores app metadata in an atomic library index and uses libtorrent resume data per transfer. It checks for changes once a second in front or when an interface is selected, and every five seconds otherwise in the background. Unchanged snapshots skip list replacement.
 - [TorrentBridge](Sources/TorrentBridge) adapts libtorrent’s C++ API to Swift through Objective-C++. It consumes state updates and asynchronous resume alerts, keeps metadata previews outside the transfer list, and flushes resume data on quit.
 

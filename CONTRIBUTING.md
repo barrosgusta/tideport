@@ -10,6 +10,12 @@ Follow the [engineering guidelines](https://github.com/barrosgusta/engineering-g
 2. Keep commits focused and buildable. Use [Conventional Commits](https://github.com/barrosgusta/engineering-guidelines/blob/main/commit-conventions.md) for commits and PR titles, for example `fix(layout): keep transfer controls visible`. Explain incompatible changes and migration steps.
 3. Include regression tests, user impact, manual checks, remaining gaps and rollback steps in the PR. For visual changes include before and after images. Review the diff, resolve conversations and squash after all required checks pass.
 
+## Apple API review
+
+Follow the [shared API review](https://github.com/barrosgusta/engineering-guidelines/blob/main/api-review.md) for every change involving a system feature. First check the [latest Apple frameworks](https://developer.apple.com/documentation/updates), [macOS release notes](https://developer.apple.com/documentation/macos-release-notes) and [Xcode release notes](https://developer.apple.com/documentation/xcode-release-notes). Search adjacent frameworks for a newer native API and check its availability in the installed SDK. For UI work, compare against the current [Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/).
+
+Prefer the newest suitable public API. Keep the supported deployment target unless a change is deliberate. Gate newer features at compile time when needed and at runtime using availability checks. Verify the native path and fallback separately. Include the Apple references, OS and SDK versions, decision, verification and any test gaps in the PR.
+
 ## Build
 
 Use Xcode 27 with Swift 6.4, arm64 Homebrew, and libtorrent-rasterbar 2.1.x. Development has been tested with libtorrent 2.1.3, Boost 1.92 and OpenSSL 4. Open `Package.swift` in Xcode and select the Tideport scheme, or run the following from this directory.
@@ -32,7 +38,7 @@ Stage newly added documentation and images before running the path check. Use Py
 python3 Tools/guidelines/check.py
 python3 Tools/check-screenshots.py
 git diff --cached --check
-swift format lint -r --strict --configuration .swift-format Sources Tests Tools
+swift format lint -r --strict --configuration .swift-format Sources Tests Tools Packaging
 TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings-as-errors
 ./build.sh build/check
 xcrun swift Tools/SmokeTest.swift build/check/Tideport.app
@@ -55,7 +61,7 @@ On a 2× display, run `Tools/capture-windows.sh` in a graphical session with per
 | `transfers` | 1140 × 774 | All Transfers with speed history |
 | `transfers-narrow` | 770 × 700 | All Transfers in compact layout |
 | `automation` | 960 × 700 | Rules with an RSS rule and a Smart Folder |
-| `menu-bar` | 342 × content height | Live activity and two recent completions in a native sample panel |
+| `menu-bar` | 300 × content height | Live activity and two recent completions in a native sample panel |
 | `connection` | 620 × 664 | Connection settings with an unavailable sample tunnel |
 
 The tool captures the active window with `screencapture -l` in English, light and dark modes. Follow the [native window guide](https://github.com/barrosgusta/engineering-guidelines/blob/main/screenshots.md) for manual captures. Inspect both appearances at README size, including the title bar, controls, rounded corners, transparency and full shadow. Check for personal data. Copy only reviewed original PNGs into [docs/screenshots](docs/screenshots) using `<view>-light.png` and `<view>-dark.png`. Offscreen test images stay in `build/screens`.

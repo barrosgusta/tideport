@@ -7,6 +7,7 @@ import UserNotifications
 struct IntegrationSettings: View {
     @Binding var options: IntegrationOptions
     @AppStorage("backgroundTransfers") private var background = false
+    @AppStorage("showLiveDownloads") private var live = false
     @AppStorage("menuBarSpeeds") private var showSpeeds = false
     @AppStorage("hideTransferNames") private var hideNames = false
     @AppStorage("hideDockWhenClosed") private var hideDock = false
@@ -38,9 +39,12 @@ struct IntegrationSettings: View {
                 )
             }
             Section {
+                if LiveDownloads.supported {
+                    Toggle("Show downloads as a Live Activity", isOn: $live)
+                }
                 Toggle("Show speeds beside the menu bar icon", isOn: $showSpeeds)
                 Toggle("Hide transfer names in the menu bar", isOn: $hideNames)
-                Toggle("Hide Dock icon when the Transfers window closes", isOn: $hideDock)
+                Toggle("Hide Dock icon when all windows close", isOn: $hideDock)
             } header: {
                 Text("Menu Bar")
             } footer: {

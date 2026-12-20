@@ -77,6 +77,23 @@ for library in "$frameworks/"*.dylib; do
     done < <(otool -L "$library" | awk '/^\t\/.*\/lib(ssl|crypto)\..*dylib /{print $1}')
     "${sign[@]}" "$library"
 done
+# Earlier SDKs can still build the persistent menu. Release builds use 27.3+.
+if otool -L "$exe" | grep -F 'ActivityKit.framework/' >/dev/null; then
+    plugin="$contents/PlugIns/TideportActivity.appex"
+    mkdir -p "$plugin/Contents/MacOS"
+    plutil -insert NSSupportsLiveActivities -bool true "$contents/Info.plist"
+    cp Packaging/Activity.plist "$plugin/Contents/Info.plist"
+    for key in CFBundleVersion CFBundleShortVersionString; do
+        value=$(plutil -extract "$key" raw "$contents/Info.plist")
+        plutil -insert "$key" -string "$value" "$plugin/Contents/Info.plist"
+    done
+    # WidgetKit extensions on macOS require the extension entry point.
+    xcrun swiftc -O -target arm64-apple-macos27.3 -swift-version 6 -warnings-as-errors \
+        -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain \
+        -module-name TideportActivity Sources/Tideport/DownloadActivity.swift Packaging/LiveActivity.swift \
+        -o "$plugin/Contents/MacOS/TideportActivity"
+    "${sign[@]}" --entitlements Packaging/Activity.entitlements "$plugin"
+fi
 "${sign[@]}" "$bundle"
 Tools/verify-build.sh "$bundle"
 mv "$bundle" "$app"
