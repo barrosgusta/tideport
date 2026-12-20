@@ -7,12 +7,12 @@ import TransferCore
 #endif
 
 @MainActor
-func sampleLibrary() throws -> Library {
+func sampleLibrary(speed: Int = 5_324_800, extraDownloads: Int = 0) throws -> Library {
     let library = Library(
         profile: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), localOnly: true)
     library.ready = true
     library.categories = ["Archives", "Linux", "Media"]
-    let rows = [
+    var rows = [
         ("Fedora Workstation Live", "downloading", 0.73, "Linux", "arm64", 2_150_400_000),
         ("Blender Demo Files", "uploading", 1.0, "Media", "art", 824_000_000),
         ("OpenStreetMap Brazil", "stoppedDL", 0.42, "Archives", "maps", 1_400_000_000),
@@ -20,12 +20,16 @@ func sampleLibrary() throws -> Library {
         ("Field Recordings", "stoppedUP", 1.0, "Media", "audio", 630_000_000),
         ("Public Domain Books", "queuedDL", 0.0, "Archives", "", 510_000_000),
     ]
+    for index in 0..<extraDownloads {
+        rows.append(("Sample \(index)", "downloading", 0.23, "Linux", "", 100_000_000))
+    }
     library.torrents = try rows.enumerated().map { index, item in
         let data: [String: Any] = [
             "name": item.0, "hash": String(repeating: String(index + 1), count: 40), "state": item.1,
             "category": item.3, "tags": item.4, "error": "", "magnetUri": "", "priority": index + 1,
             "progress": item.2, "savePath": "Downloads", "contentPath": "", "size": item.5,
-            "dlspeed": index == 0 ? 5_324_800 : 0, "upspeed": index == 1 ? 482000 : 0, "ratio": item.2,
+            "dlspeed": item.1 == "downloading" ? speed : 0, "upspeed": index == 1 ? 482000 : 0,
+            "ratio": item.2,
             "uploaded": 0, "downloaded": Int(Double(item.5) * item.2), "addedOn": 1_797_700_000 - index,
             "completedOn": item.2 == 1 ? 1_797_701_000 - index : 0,
             "eta": index == 0 ? 109 : 8_640_000, "numSeeds": 14, "numLeechs": 3, "hasMetadata": true,

@@ -7,9 +7,20 @@ import TransferCore
 struct DownloadSnapshot: Equatable {
     let ids: [String]
     private(set) var resumable = Set<String>()
+    private(set) var waiting = Set<String>()
     let state: DownloadActivityState
 
-    @MainActor init?(library: Library, hideNames: Bool, paused: Set<String> = []) {
+    static func canPause(_ item: Torrent, retained: Set<String>) -> Bool {
+        guard !item.stopped && !item.complete && !item.failed else { return false }
+        switch item.state {
+        case "downloading", "forcedDL", "stalledDL", "metaDL", "forcedMetaDL":
+            return item.dlspeed > 0 || retained.contains(item.id)
+        default: return false
+        }
+    }
+
+    @MainActor init?(library: Library, hideNames: Bool, paused: Set<String> = [], retaining: Set<String> = [])
+    {
         guard library.ready, !library.shuttingDown, !library.network.blocked else { return nil }
         var ids = [String]()
         var rows = [DownloadActivityState.Row]()
@@ -17,10 +28,10 @@ struct DownloadSnapshot: Equatable {
         var done = 0.0
         for item in library.torrents where !item.complete && !item.failed {
             let canResume = paused.contains(item.id) && item.stopped && library.holds[item.id] == nil
-            guard canResume || (item.dlspeed > 0 && MenuActivity.isActive(item, holds: library.holds)),
-                !library.storage.waitingForDrive(item.id)
+            guard library.holds[item.id] == nil, !library.storage.waitingForDrive(item.id),
+                canResume || Self.canPause(item, retained: retaining)
             else { continue }
-            if canResume { resumable.insert(item.id) }
+            if canResume { resumable.insert(item.id) } else if item.dlspeed == 0 { waiting.insert(item.id) }
             let progress = min(1, max(0, item.progress))
             let weight = Double(max(1, item.size))
             ids.append(item.id)
@@ -29,10 +40,11 @@ struct DownloadSnapshot: Equatable {
             guard rows.count < 2 else { continue }
             let label = hideNames ? "Download \(ids.count)" : Self.shortName(item.name)
             let eta = item.remaining == "—" ? "" : " · \(item.remaining) remaining"
+            let detail = waiting.contains(item.id) ? "Waiting for data" : rate(item.dlspeed) + eta
             rows.append(
                 .init(
                     name: label, percent: Int(progress * 100),
-                    detail: canResume ? "Paused" : rate(item.dlspeed) + eta, paused: canResume))
+                    detail: canResume ? "Paused" : detail, paused: canResume))
         }
         guard !ids.isEmpty else { return nil }
         self.ids = ids
@@ -56,6 +68,15 @@ struct DownloadSnapshot: Equatable {
     }
     private(set) var authorized = false
     private(set) var paused = Set<String>()
+    var visible = false
+    private(set) var retained = Set<String>()
+    @ObservationIgnored private var deadlines = [String: ContinuousClock.Instant]()
+    @ObservationIgnored private var expiry: Task<Void, Never>?
+    private let grace: Duration
+
+    init(grace: Duration = .seconds(15)) {
+        self.grace = grace
+    }
     @ObservationIgnored private var targets = [String: Target]()
     @ObservationIgnored private var pending = Set<String>()
 
@@ -65,11 +86,50 @@ struct DownloadSnapshot: Equatable {
     }
 
     func clear() {
+        visible = false
+        expiry?.cancel()
+        expiry = nil
+        deadlines.removeAll()
+        if !retained.isEmpty { retained.removeAll() }
         targets.removeAll()
         if !paused.isEmpty { paused.removeAll() }
     }
 
+    // Only transfers already seen on the card get a grace period. Expire them
+    // even when the engine has no new data to trigger a SwiftUI update.
+    private func track(_ snapshot: DownloadSnapshot) {
+        let ids = Set(snapshot.ids)
+        if ids != retained { retained = ids }
+        guard snapshot.waiting != Set(deadlines.keys) else { return }
+        deadlines = deadlines.filter { snapshot.waiting.contains($0.key) }
+        let end = ContinuousClock.now.advanced(by: grace)
+        for id in snapshot.waiting where deadlines[id] == nil { deadlines[id] = end }
+        scheduleExpiry()
+    }
+
+    private func scheduleExpiry() {
+        expiry?.cancel()
+        guard let next = deadlines.values.min() else { return }
+        expiry = Task { [weak self] in
+            do { try await Task.sleep(until: next, clock: .continuous) } catch { return }
+            guard let self, !Task.isCancelled else { return }
+            let now = ContinuousClock.now
+            let expired = deadlines.filter { $0.value <= now }
+            for id in expired.keys { deadlines[id] = nil }
+            retained.subtract(expired.keys)
+            scheduleExpiry()
+        }
+    }
+
+    func transferID(for token: String, library: Library) -> String? {
+        guard authorized, library.ready, !library.shuttingDown, let target = targets[token],
+            library.torrents.contains(where: { $0.id == target.id })
+        else { return nil }
+        return target.id
+    }
+
     func bind(_ snapshot: DownloadSnapshot) -> DownloadActivityState {
+        track(snapshot)
         var state = snapshot.state
         var next = [String: Target]()
         for index in state.rows.indices {
@@ -92,7 +152,7 @@ struct DownloadSnapshot: Equatable {
             !library.storage.waitingForDrive(row.id),
             target.resume
                 ? row.stopped && paused.contains(row.id)
-                : row.dlspeed > 0 && MenuActivity.isActive(row, holds: library.holds)
+                : DownloadSnapshot.canPause(row, retained: retained)
         else { throw CancellationError() }
 
         // Never invert a command on a delayed or duplicate tap.
@@ -106,9 +166,15 @@ struct DownloadSnapshot: Equatable {
         }
         if authorized && targets[token] == target {
             targets[token] = nil
-            if target.resume { paused.remove(row.id) } else { paused.insert(row.id) }
+            if !target.resume { paused.insert(row.id) }
         }
+        // Keep a paused row eligible until the engine publishes its new state.
+        // Clearing it earlier makes SwiftUI dismiss a one-download activity
+        // while the peer connection is being re-established.
         await library.refresh(reset: true)
+        if target.resume && !library.torrents.contains(where: { $0.id == row.id && $0.stopped }) {
+            paused.remove(row.id)
+        }
     }
 }
 

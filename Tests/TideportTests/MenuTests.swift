@@ -92,3 +92,18 @@ import TransferCore
     #expect(panel.fittingSize.width == 300)
     #expect(panel.fittingSize.height < 600)
 }
+
+@Test @MainActor func sailboatModeAndActivityCountAreIndependent() throws {
+    for enabled in [true, false] {
+        #expect(TransferMenuMode(background: false, liveEnabled: enabled) == .hidden)
+    }
+    #expect(TransferMenuMode(background: true, liveEnabled: false) == .dashboard)
+    #expect(TransferMenuMode(background: true, liveEnabled: true) == .commands)
+    let library = try sampleLibrary()
+    let hidden = MenuBarStatus(library: library, showSpeeds: false, activityVisible: true)
+    #expect(hidden.count == 2 && hidden.text.isEmpty)
+    let speeds = MenuBarStatus(library: library, showSpeeds: true, activityVisible: true)
+    #expect(speeds.text.hasPrefix("↓") && speeds.text.contains("↑"))
+    let normal = MenuBarStatus(library: library, showSpeeds: false, activityVisible: false)
+    #expect(normal.text == "2")
+}

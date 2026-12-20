@@ -112,5 +112,65 @@ import TransferCore
     try await controls.perform(resume, library: library)
     #expect(library.torrents.filter(\.stopped).map(\.id) == [stopped.id])
     #expect(controls.paused.isEmpty)
+    let resuming = try #require(
+        DownloadSnapshot(library: library, hideNames: true, retaining: controls.retained))
+    #expect(resuming.ids == [receiving.id])
+    #expect(resuming.waiting == [receiving.id])
     #expect(await library.shutdown() == nil)
+}
+
+@Test @MainActor func downloadTitleLinksOnlyRevealCurrentRows() throws {
+    let library = try sampleLibrary(extraDownloads: 4)
+    let controls = DownloadControls()
+    controls.setAuthorization(true)
+    let snapshot = try #require(DownloadSnapshot(library: library, hideNames: true))
+    let state = controls.bind(snapshot)
+    #expect(state.count == 5 && state.rows.count == 2 && state.additionalCount == 3)
+    let token = try #require(state.rows.last?.token)
+    let url = try #require(DownloadLink.url(token, destination: .show))
+    #expect(DownloadLink.token(url, destination: .show) == token)
+    #expect(DownloadLink.token(url) == nil)
+    #expect(!url.absoluteString.contains(snapshot.ids[1]))
+    #expect(controls.transferID(for: token, library: library) == snapshot.ids[1])
+    let button = try #require(DownloadLink.url(token))
+    #expect(DownloadLink.token(button, destination: .show) == nil)
+    library.torrents.removeAll { $0.id == snapshot.ids[1] }
+    #expect(controls.transferID(for: token, library: library) == nil)
+    controls.clear()
+    let first = try #require(state.rows.first?.token)
+    #expect(controls.transferID(for: first, library: library) == nil)
+}
+
+@Test @MainActor func onlyPreviouslyActiveDownloadsGetGrace() async throws {
+    let library = try sampleLibrary()
+    let slow = try sampleLibrary(speed: 0)
+    let controls = DownloadControls(grace: .milliseconds(80))
+    controls.setAuthorization(true)
+    #expect(DownloadSnapshot(library: slow, hideNames: false) == nil)
+    let running = try #require(DownloadSnapshot(library: library, hideNames: false))
+    let token = controls.bind(running).rows.first?.token
+    let waiting = try #require(
+        DownloadSnapshot(library: slow, hideNames: false, retaining: controls.retained))
+    #expect(waiting.ids == running.ids)
+    #expect(controls.bind(waiting).rows.first?.detail == "Waiting for data")
+    #expect(controls.bind(running).rows.first?.token == token)
+    try await Task.sleep(for: .milliseconds(160))
+    #expect(controls.retained == Set(running.ids))
+    _ = controls.bind(waiting)
+    for _ in 0..<30 where !controls.retained.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(controls.retained.isEmpty)
+    #expect(DownloadSnapshot(library: slow, hideNames: false, retaining: controls.retained) == nil)
+}
+
+@Test @MainActor func graceNeverResumesOtherTransfersOrOverridesHolds() throws {
+    let library = try sampleLibrary(speed: 0)
+    let ids = Set(library.torrents.map(\.id))
+    let row = try #require(library.torrents.first)
+    let snapshot = try #require(DownloadSnapshot(library: library, hideNames: false, retaining: ids))
+    #expect(snapshot.ids == [row.id])
+    library.holds[row.id] = "Schedule"
+    #expect(DownloadSnapshot(library: library, hideNames: false, retaining: ids) == nil)
+    library.holds.removeAll()
+    library.network = .unavailable("utun4")
+    #expect(DownloadSnapshot(library: library, hideNames: false, retaining: ids) == nil)
 }

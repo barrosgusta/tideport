@@ -36,16 +36,14 @@ struct DownloadRows: View {
             ForEach(state.rows.indices, id: \.self) { index in
                 let row = state.rows[index]
                 HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(row.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                            Spacer(minLength: 4)
-                            Text("\(row.percent)%").monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if let token = row.token, let url = DownloadLink.url(token, destination: .show) {
+                        Link(destination: url) { details(row) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(row.accessibilitySummary)
+                            .accessibilityHint("Show this transfer in Tideport")
+                    } else {
+                        details(row)
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(row.accessibilitySummary)
                     if let token = row.token {
                         let icon = Image(systemName: row.paused == true ? "play.fill" : "pause.fill")
                             .frame(width: 24, height: 24)
@@ -62,6 +60,30 @@ struct DownloadRows: View {
                     }
                 }
             }
+            if state.additionalCount > 0 {
+                Text("+\(state.additionalCount) more").font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
         }
+    }
+
+    private func details(_ row: DownloadActivityState.Row) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(row.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 4)
+                Text("\(row.percent)%").monospacedDigit().fontWeight(.medium)
+            }
+            ProgressView(value: Double(row.percent), total: 100)
+                .progressViewStyle(.linear)
+                .controlSize(.mini)
+                .tint(row.paused == true ? Color.gray : .accentColor)
+                .accessibilityHidden(true)
+            Text(row.detail).font(.caption.weight(.medium)).monospacedDigit()
+                .foregroundStyle(.primary.opacity(0.82)).lineLimit(1)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(row.accessibilitySummary)
     }
 }

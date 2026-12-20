@@ -9,11 +9,6 @@ struct MenuPanel: View {
     @Environment(\.dismiss) private var dismiss
     @State private var expanded = false
 
-    private var canAdd: Bool {
-        library.ready && library.addition == nil && library.batch == nil && library.editor == nil
-            && !library.creator && library.removal.isEmpty
-    }
-
     var body: some View {
         let activity = MenuActivity(library.torrents, holds: library.holds, blocked: library.network.blocked)
         VStack(alignment: .leading, spacing: 9) {
@@ -24,9 +19,11 @@ struct MenuPanel: View {
                 if library.ready {
                     Text("\(activity.active.count) active").font(.callout).foregroundStyle(.secondary)
                 }
-                Menu("More", systemImage: "ellipsis") { commands }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly)
-                    .fixedSize().help("More actions and settings")
+                Menu("More", systemImage: "ellipsis") {
+                    TransferMenu(library: library, inPanel: true, show: show)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).labelStyle(.iconOnly)
+                .fixedSize().help("More actions and settings")
             }.foregroundStyle(.secondary)
             if let stats = library.stats, library.ready {
                 HStack(spacing: 14) {
@@ -97,7 +94,7 @@ struct MenuPanel: View {
                 Button("Add Torrent…", systemImage: "plus") {
                     show()
                     library.openFiles()
-                }.disabled(!canAdd)
+                }.disabled(!library.canAddFromMenu)
                 Spacer()
                 Button("Show Transfers") {
                     library.section = .transfers(.all)
@@ -141,12 +138,62 @@ struct MenuPanel: View {
         }
     }
 
-    @ViewBuilder private var commands: some View {
+    private func show() {
+        dismiss()
+        openTransfers()
+    }
+}
+
+struct TransferMenu: View {
+    let library: Library
+    var inPanel = false
+    let show: () -> Void
+
+    private func showIssue(_ filter: StatusFilter) {
+        library.section = .transfers(filter)
+        library.query = ""
+        show()
+    }
+
+    var body: some View {
+        if !inPanel {
+            Button("Show Transfers") {
+                library.section = .transfers(.all)
+                library.query = ""
+                show()
+            }.keyboardShortcut("0", modifiers: .command)
+            switch library.network {
+            case .unavailable(let name):
+                Text("Transfers paused · \(name) unavailable")
+            case .confirm(let name):
+                Button("Resume on \(name)") {
+                    library.perform { try await $0.confirmInterface(name) }
+                }
+            default: EmptyView()
+            }
+            if !library.lowSpace.isEmpty {
+                Button("Low Disk Space…") { showIssue(.all) }
+            }
+            if library.torrents.contains(where: \.failed) {
+                Button("Transfer Errors…") { showIssue(.errors) }
+            }
+            if !library.recovery.isEmpty {
+                Button("Review Recovery…") {
+                    library.section = .recovery
+                    show()
+                }
+            }
+            Divider()
+            Button("Add Torrent…") {
+                show()
+                library.openFiles()
+            }.disabled(!library.canAddFromMenu)
+        }
         if library.ready {
             Button("Add Magnet…") {
                 show()
                 library.addLink()
-            }.disabled(!canAdd)
+            }.disabled(!library.canAddFromMenu)
             Divider()
             Button("Pause All") {
                 library.act(.stop, on: library.torrents.filter { !$0.stopped })
@@ -166,11 +213,6 @@ struct MenuPanel: View {
         }
         SettingsLink { Text("Settings…") }
         Button("Quit Tideport") { NSApp.terminate(nil) }.keyboardShortcut("q")
-    }
-
-    private func show() {
-        dismiss()
-        openTransfers()
     }
 }
 
@@ -244,6 +286,10 @@ private struct MenuTransferRow: View {
 }
 
 extension Library {
+    fileprivate var canAddFromMenu: Bool {
+        ready && addition == nil && batch == nil && editor == nil && !creator && removal.isEmpty
+    }
+
     func focus(_ id: String) {
         section = .transfers(.all)
         query = ""
