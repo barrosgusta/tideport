@@ -1,0 +1,33 @@
+# Releasing Tideport
+
+## Prepare
+
+Use the [shared release checklist](https://github.com/barrosgusta/engineering-guidelines/blob/main/releases.md). Keep the app name and bundle identifier stable. Update the numeric marketing version and increment the build number in [Info.plist](Packaging/Info.plist). Check the user agent in [TorrentBridge.mm](Sources/TorrentBridge/TorrentBridge.mm). Update affected tests and release notes. Review the release PR, then use a clean checkout of the exact passing main commit.
+
+New test builds use `vMAJOR.MINOR.PATCH-beta.N`, starting at 1. Stable builds use `vMAJOR.MINOR.PATCH`. The previous v0.4.0 through v0.6.0 GitHub pre-releases retain their original tags, filenames and digests.
+
+## Package an Apple silicon pre-release
+
+Use the [build prerequisites and tests](CONTRIBUTING.md). Run from the repository root with a fresh output directory. Increase `BETA_NUMBER` for each new beta of the same version. Only the filename and release metadata use the beta suffix.
+
+```sh
+out=build/release
+./build.sh "$out"
+xcrun swift Tools/SmokeTest.swift "$out/Tideport.app"
+python3 -m venv build/dmgtools
+source build/dmgtools/bin/activate
+python -m pip install -r Packaging/requirements.txt
+BETA_NUMBER=1 Tools/package-dmg.sh "$out/Tideport.app" "$out"
+(cd "$out" && shasum -a 256 -c *.dmg.sha256)
+```
+
+The scripts verify the Apple silicon architecture, bundled libraries, signatures, read-only mounted image, Finder icon placement, Applications link and a copy of the app. Verify the copied app in an isolated account. Check drag to Applications, launch, quit and relaunch. Exercise upgrades using copies of older profiles, local transfers and recovery. Check both appearances, resizing and keyboard access.
+
+Default builds are ad hoc signed. Explicitly mark these as unnotarized pre-releases. For stable builds, omit `BETA_NUMBER`, export the Developer ID `SIGN_IDENTITY` for both scripts, and complete notarization and stapling separately. Verify the final ticket, signature, Gatekeeper acceptance and mounted copy. Recompute the checksum after any change to the DMG, including stapling. Keep signing material outside Git.
+
+## Publish and verify
+
+1. Confirm authorization and tag the tested commit. Use a title such as **Tideport v0.7.0-beta.1**. Attach the tested `Tideport-0.7.0-beta.1-macOS-arm64.dmg` and its `.sha256` file. Check the GitHub pre-release flag.
+2. Include features to try, macOS and architecture requirements, signature status, upgrade and backup instructions, known limitations and verification results. Distinguish automated checks from hands-on tests.
+3. Once published, verify the public tag, update the README download, checksum and notes links together, and run `bash Tools/check-public.sh`. Compare the downloaded installer to the original. Confirm About still reaches [Releases](https://github.com/barrosgusta/tideport/releases).
+4. Preserve published tags and downloads. For a regression, warn users, identify the previous compatible build and publish a corrected version. Restore a profile backup before downgrading when compatibility is uncertain.

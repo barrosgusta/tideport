@@ -1,0 +1,57 @@
+# Contributing to Tideport
+
+[Report a problem or propose an improvement](https://github.com/barrosgusta/tideport/issues/new/choose) with reproducible steps and synthetic data. Use [private reporting](SECURITY.md) for security issues. Review the [roadmap](ROADMAP.md) before starting a large change.
+
+## Workflow
+
+Follow the [engineering guidelines](https://github.com/barrosgusta/engineering-guidelines). The product is **Tideport** and the repository is **tideport**. Write public documentation and Git messages in English.
+
+1. Branch from current `main`. Use `feat/short-description`, `fix/sidebar-width` or another [supported prefix](https://github.com/barrosgusta/engineering-guidelines/blob/main/git-workflow.md).
+2. Keep commits focused and buildable. Use [Conventional Commits](https://github.com/barrosgusta/engineering-guidelines/blob/main/commit-conventions.md) for commits and PR titles, for example `fix(layout): keep transfer controls visible`. Explain incompatible changes and migration steps.
+3. Include regression tests, user impact, manual checks, remaining gaps and rollback steps in the PR. For visual changes include before and after images. Review the diff, resolve conversations and squash after all required checks pass.
+
+## Build
+
+Use Xcode 27 with Swift 6.4, arm64 Homebrew, and libtorrent-rasterbar 2.1.x. Development has been tested with libtorrent 2.1.3, Boost 1.92 and OpenSSL 4. Open `Package.swift` in Xcode and select the Tideport scheme, or run the following from this directory.
+
+```sh
+brew install boost libtorrent-rasterbar
+swift build
+swift build --show-bin-path
+```
+
+The Swift package also accepts extracted dependencies at `.deps/boost`, `.deps/libtorrent-rasterbar` and `.deps/openssl`. Packaging embeds the required dynamic libraries. The installed app does not require Homebrew.
+
+Running the regular app can use the real library. For verification use the isolated tests and smoke command below. Start with a fresh build output directory.
+
+## Local checks
+
+Stage newly added documentation and images before running the path check. Use Python 3.10+ for the repository scripts.
+
+```sh
+python3 Tools/guidelines/check.py
+python3 Tools/check-screenshots.py
+git diff --cached --check
+swift format lint -r --strict --configuration .swift-format Sources Tests Tools
+TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings-as-errors
+./build.sh build/check
+xcrun swift Tools/SmokeTest.swift build/check/Tideport.app
+```
+
+Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders, damaged resume files, drive recovery, storage and battery pauses, schedule boundaries, notification transitions, Dock progress and resizing. Automation tests cover a local HTTP feed, cross-feed duplicates, paused and resumed automation, watched-folder rules, Smart Folders, and completion moves with and without conflicts. The optional smoke test briefly opens the ad hoc app at its welcome screen, inspects loaded libraries, then quits that process.
+
+For packaging changes also verify the [DMG](RELEASING.md). CI checks local links, PR naming, screenshots, lint, loopback tests, the app bundle and the installer. Run `bash Tools/check-public.sh` to recheck public access and the current download. This network check also runs weekly. The offline checker and its license are copied from [engineering-guidelines](https://github.com/barrosgusta/engineering-guidelines/tree/main/tools).
+
+## Native screenshots
+
+On a 2× display, run `Tools/capture-windows.sh` in a graphical session with permission for window capture. Leave the sample window in front. The tool uses a temporary build, a separate bundle identifier, six synthetic transfers and two sample rules from [SampleLibrary.swift](Tests/TideportTests/SampleLibrary.swift). It starts no live transfers. Output goes to a new folder under `build/`.
+
+| View | Size in points | Selection |
+| --- | --- | --- |
+| `transfers` | 1140 × 774 | All Transfers with speed history |
+| `transfers-narrow` | 770 × 700 | All Transfers in compact layout |
+| `automation` | 960 × 700 | Rules with an RSS rule and a Smart Folder |
+
+The tool captures the active window with `screencapture -l` in English, light and dark modes. Follow the [native window guide](https://github.com/barrosgusta/engineering-guidelines/blob/main/screenshots.md) for manual captures. Inspect both appearances at README size, including the title bar, controls, rounded corners, transparency and full shadow. Check for personal data. Copy only reviewed original PNGs into [docs/screenshots](docs/screenshots) using `<view>-light.png` and `<view>-dark.png`. Offscreen test images stay in `build/screens`.
+
+Check resizing at minimum and normal widths, keyboard navigation, accessibility labels, and empty and error states when relevant. Refresh the [social preview](docs/social-preview.png) with `xcrun swift Tools/SocialPreview.swift build/check/Tideport.app build/check/social-preview.png`. Review it before copying the result and updating the repository’s social preview.
