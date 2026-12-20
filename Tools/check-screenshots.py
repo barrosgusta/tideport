@@ -5,7 +5,12 @@ from pathlib import Path
 from struct import unpack
 
 root = Path("docs/screenshots")
-views = {"transfers": (1140, 774), "transfers-narrow": (770, 700), "automation": (960, 700)}
+views = {
+    "transfers": (1140, 774),
+    "transfers-narrow": (770, 700),
+    "automation": (960, 700),
+    "connection": (620, 664),
+}
 readme = Path("README.md").read_text(encoding="utf-8")
 
 

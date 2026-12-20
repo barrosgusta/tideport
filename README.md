@@ -19,6 +19,21 @@ A native BitTorrent client for macOS. Preview files, choose what to download and
 
 Open a torrent file or paste a magnet link. Choose the files, destination and category before starting the transfer. Magnet previews contact peers. All screenshots use synthetic data.
 
+## Network interface controls
+
+Open **Settings → Connection** and choose a network interface, then click **Apply**. **Any interface** is the default, including for existing libraries. To use a VPN, connect it first and identify its interface in your VPN app or macOS network settings. Several services can create tunnels with names like `utun4`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/connection-dark.png">
+  <img src="docs/screenshots/connection-light.png" alt="Connection settings showing transfers paused while the selected tunnel is unavailable">
+</picture>
+
+- Tideport asks [libtorrent](https://libtorrent.org/reference-Settings.html) to use the selected device for listening and outgoing peer connections. If that interface disappears, loses its address or changes identity, Tideport pauses the session, including seeding and forced transfers.
+- When the interface returns, verify the connection and click **Resume** in the transfer window, menu bar or Connection settings. Tunnel names can be reused, so a saved tunnel also needs confirmation after launching Tideport. Manually stopped transfers stay stopped. If the name changed, choose the new interface and click **Apply**.
+- Local torrent files and magnets still work. While an interface is selected, Tideport disables local peer discovery and automatic port forwarding. It suspends RSS refreshes and HTTP(S) torrent imports because they use a separate network client. Choosing **Any interface** explicitly restores normal routing and your saved settings.
+
+**Privacy limits.** Tideport can detect interface changes, but it cannot verify the VPN provider, encryption, public IP or DNS route. A tunnel can remain up after a VPN stops carrying traffic. Data in flight may continue before a change is detected. Use your VPN’s own network lock if you need system-wide protection.
+
 ## Smart downloads and automation
 
 Open **Automation** in the sidebar. Rules start disabled. Use **Preview Matches** to check current transfers and cached feed articles without contacting peers or adding anything.
@@ -93,7 +108,7 @@ TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings
 ## How it works
 
 - [Tideport](Sources/Tideport) owns the SwiftUI windows, menus, inspector and macOS lifecycle.
-- [TransferCore](Sources/TransferCore) serializes work on an engine actor. It stores app metadata in an atomic library index and uses libtorrent resume data per transfer. It checks for changes once a second in front and every five seconds in the background. Unchanged snapshots skip list replacement.
+- [TransferCore](Sources/TransferCore) serializes work on an engine actor. It stores app metadata in an atomic library index and uses libtorrent resume data per transfer. It checks for changes once a second in front or when an interface is selected, and every five seconds otherwise in the background. Unchanged snapshots skip list replacement.
 - [TorrentBridge](Sources/TorrentBridge) adapts libtorrent’s C++ API to Swift through Objective-C++. It consumes state updates and asynchronous resume alerts, keeps metadata previews outside the transfer list, and flushes resume data on quit.
 
 This is an early independent client. Automatic migration from qBittorrent, search plugins and automatic updates remain future work. Internet swarm behavior and large real-world libraries still need field testing.
