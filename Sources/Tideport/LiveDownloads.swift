@@ -2,42 +2,8 @@
 import AppKit
 import TransferCore
 
-extension DownloadActivityState {
-    @MainActor init?(library: Library, hideNames: Bool) {
-        guard library.ready, !library.shuttingDown, !library.network.blocked else { return nil }
-        var count = 0
-        var rows = [Row]()
-        var size = 0.0
-        var done = 0.0
-        for item in library.torrents
-        where !item.complete && item.dlspeed > 0
-            && MenuActivity.isActive(item, holds: library.holds)
-        {
-            let progress = min(1, max(0, item.progress))
-            let weight = Double(max(1, item.size))
-            count += 1
-            size += weight
-            done += weight * progress
-            guard rows.count < 2 else { continue }
-            let label = hideNames ? "Download \(count)" : Self.shortName(item.name)
-            let eta = item.remaining == "—" ? "" : " · \(item.remaining) remaining"
-            rows.append(Row(name: label, percent: Int(progress * 100), detail: rate(item.dlspeed) + eta))
-        }
-        guard count > 0 else { return nil }
-        self.init(rows: rows, count: count, percent: Int(100 * done / size), privateMode: hideNames)
-    }
-
-    private static func shortName(_ name: String) -> String {
-        var result = ""
-        for character in name {
-            guard result.utf8.count + character.utf8.count <= 96 else { return result + "…" }
-            result.append(character.isNewline ? " " : character)
-        }
-        return result
-    }
-}
-
 @MainActor enum LiveDownloads {
+    static let controls = DownloadControls()
     static let supported: Bool = {
         #if canImport(ActivityKit) && compiler(>=6.4.3)
             if #available(macOS 27.3, *), let folder = Bundle.main.builtInPlugInsURL {
@@ -48,19 +14,34 @@ extension DownloadActivityState {
         return false
     }()
 
-    static func submit(_ state: DownloadActivityState?) {
+    static func observe(_ library: Library) {
         #if canImport(ActivityKit) && compiler(>=6.4.3)
-            if #available(macOS 27.3, *), supported { DownloadSession.shared.submit(state) }
+            if #available(macOS 27.3, *), supported { DownloadSession.shared.observe(library) }
+        #endif
+    }
+
+    static func open(_ url: URL) {
+        #if canImport(ActivityKit) && compiler(>=6.4.3)
+            if #available(macOS 27.3, *), supported, let token = DownloadLink.token(url) {
+                Task {
+                    // The same validation applies to a button and a link, including
+                    // expired controls delivered after an activity has ended.
+                    _ = try? await ControlDownloadIntent(token: token).perform()
+                }
+            }
+        #endif
+    }
+
+    static func submit(_ snapshot: DownloadSnapshot?) {
+        #if canImport(ActivityKit) && compiler(>=6.4.3)
+            if #available(macOS 27.3, *), supported { DownloadSession.shared.submit(snapshot) }
         #endif
     }
 
     static func stop() async {
         #if canImport(ActivityKit) && compiler(>=6.4.3)
             if #available(macOS 27.3, *), supported {
-                let session = DownloadSession.shared
-                guard session.hasWork else { return }
-                session.submit(nil)
-                await session.worker?.value
+                await DownloadSession.shared.stop()
             }
         #endif
     }
@@ -72,16 +53,55 @@ extension DownloadActivityState {
     @available(macOS 27.3, *)
     @MainActor private final class DownloadSession {
         static let shared = DownloadSession()
+        private let controls = LiveDownloads.controls
+        private weak var library: Library?
+        private var authorization: Task<Void, Never>?
         private var hasStarted = false
-        private var desired: DownloadActivityState?
+        private var desired: DownloadSnapshot?
         private var previous: DownloadActivityState?
+        private var previousIDs = [String]()
         private var nextUpdate = Date.distantPast
         private var dismissed = false
-        private(set) var worker: Task<Void, Never>?
-        var hasWork: Bool { hasStarted || worker != nil }
+        private var worker: Task<Void, Never>?
 
-        func submit(_ state: DownloadActivityState?) {
-            desired = state
+        func observe(_ library: Library) {
+            guard authorization == nil else { return }
+            self.library = library
+            ControlDownloadIntent.handle = { [weak self] token in
+                guard let self, let library = self.library,
+                    UserDefaults.standard.bool(forKey: "backgroundTransfers"),
+                    UserDefaults.standard.bool(forKey: "showLiveDownloads"),
+                    ActivityAuthorizationInfo().areActivitiesEnabled,
+                    Activity<DownloadAttributes>.activities.contains(where: {
+                        $0.activityState == .active && $0.content.state.rows.contains { $0.token == token }
+                    })
+                else { throw CancellationError() }
+                try await self.controls.perform(token, library: library)
+                await self.worker?.value
+            }
+            authorization = Task {
+                let info = ActivityAuthorizationInfo()
+                controls.setAuthorization(info.areActivitiesEnabled)
+                for await allowed in info.activityEnablementUpdates {
+                    guard !Task.isCancelled else { return }
+                    controls.setAuthorization(allowed)
+                    if !allowed { submit(nil) }
+                }
+            }
+        }
+
+        func stop() async {
+            authorization?.cancel()
+            authorization = nil
+            ControlDownloadIntent.handle = nil
+            controls.setAuthorization(false)
+            submit(nil)
+            await worker?.value
+        }
+
+        func submit(_ snapshot: DownloadSnapshot?) {
+            desired = controls.authorized ? snapshot : nil
+            if desired == nil { controls.clear() }
             guard worker == nil else { return }
             worker = Task {
                 defer { worker = nil }
@@ -93,14 +113,18 @@ extension DownloadActivityState {
             }
         }
 
-        private func reconcile(_ state: DownloadActivityState?) async {
-            guard let state else {
-                // Also clear a leftover activity after an interrupted previous run.
+        private func reconcile(_ snapshot: DownloadSnapshot?) async {
+            guard let snapshot else {
+                // Only report completion if the entire last batch is known to be done.
+                let completed = DownloadActivityState.didComplete(previousIDs, in: library)
+                let final = ActivityContent<DownloadActivityState>(
+                    state: .final(completed: completed), staleDate: nil)
                 for item in Activity<DownloadAttributes>.activities {
-                    await item.end(nil, dismissalPolicy: .immediate)
+                    await item.end(final, dismissalPolicy: .immediate)
                 }
                 hasStarted = false
                 previous = nil
+                previousIDs.removeAll()
                 nextUpdate = .distantPast
                 dismissed = false
                 return
@@ -115,14 +139,19 @@ extension DownloadActivityState {
                 dismissed = true
                 return
             }
-            // Rates can change every second. Changes to privacy and the list of
-            // downloads must reach the system immediately.
+            let state = controls.bind(snapshot)
+            // Throttle rate updates, but publish privacy, identity and control changes immediately.
             guard
                 Date.now >= nextUpdate || previous?.privateMode != state.privateMode
                     || previous?.rows.map(\.name) != state.rows.map(\.name)
+                    || previous?.rows.map(\.token) != state.rows.map(\.token)
+                    || previousIDs != snapshot.ids
             else { return }
-            let content = ActivityContent(state: state, staleDate: Date.now.addingTimeInterval(90))
+            let pausedOnly = snapshot.resumable.count == state.count
+            let content = ActivityContent(
+                state: state, staleDate: pausedOnly ? nil : Date.now.addingTimeInterval(90))
             previous = state
+            previousIDs = snapshot.ids
             nextUpdate = Date.now.addingTimeInterval(5)
             if let activity {
                 hasStarted = true
@@ -132,8 +161,6 @@ extension DownloadActivityState {
                     _ = try Activity.request(attributes: DownloadAttributes(), content: content)
                     hasStarted = true
                 } catch {
-                    // Authorization or system limits can prevent presentation.
-                    // The persistent menu remains usable in either case.
                     nextUpdate = Date.now.addingTimeInterval(60)
                 }
             }

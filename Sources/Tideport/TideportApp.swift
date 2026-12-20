@@ -261,9 +261,11 @@ private struct TransferWindowReader: NSViewRepresentable {
     @AppStorage("noticeShown") private var accepted = false
     @Environment(\.openWindow) private var openWindow
 
-    private var liveState: DownloadActivityState? {
-        guard accepted, background, live, LiveDownloads.supported else { return nil }
-        return DownloadActivityState(library: library, hideNames: hideNames)
+    private var liveState: DownloadSnapshot? {
+        guard accepted, background, live, LiveDownloads.supported, LiveDownloads.controls.authorized else {
+            return nil
+        }
+        return DownloadSnapshot(library: library, hideNames: hideNames, paused: LiveDownloads.controls.paused)
     }
 
     var body: some Scene {
@@ -293,6 +295,10 @@ private struct TransferWindowReader: NSViewRepresentable {
             .onAppear { delegate.updateDock(windowOpen: true) }
             .onDisappear { delegate.updateDock(windowOpen: false) }
             .onOpenURL { url in
+                if url.scheme == DownloadLink.scheme {
+                    LiveDownloads.open(url)
+                    return
+                }
                 openWindow(id: "transfers")
                 library.receive(url)
             }
@@ -305,7 +311,10 @@ private struct TransferWindowReader: NSViewRepresentable {
             delegate.showWindow = { [weak controller, openWindow] in
                 controller?.presentTransfers(using: openWindow)
             }
-            if accepted { library.startMonitoring() }
+            if accepted {
+                LiveDownloads.observe(library)
+                library.startMonitoring()
+            }
         }
         .onChange(of: library.ready) { delegate.deliverPendingNotification() }
         .onChange(of: liveState, initial: true) { _, state in

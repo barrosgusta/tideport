@@ -41,6 +41,11 @@ struct IntegrationSettings: View {
             Section {
                 if LiveDownloads.supported {
                     Toggle("Show downloads as a Live Activity", isOn: $live)
+                        .disabled(!LiveDownloads.controls.authorized && !live)
+                    if !LiveDownloads.controls.authorized {
+                        Text("Allow Tideport in System Settings → Menu Bar → Live Activities.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
                 Toggle("Show speeds beside the menu bar icon", isOn: $showSpeeds)
                 Toggle("Hide transfer names in the menu bar", isOn: $hideNames)

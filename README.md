@@ -68,14 +68,26 @@ Turn on **Settings → macOS → Continue transfers in the menu bar** to keep Ti
 
 - The menu bar icon counts transfers sending or receiving data. Enable speeds beside it for compact download and upload rates in bytes per second. For example, **↓5.3M** means 5.3 MB/s.
 - Click a row to select it in Transfers. Hover, use keyboard focus or open its contextual menu to pause, resume or reveal files in Finder. Expand **Other transfers** for paused and queued items. **More (…)** includes magnets, bulk controls, speed limits, automation and settings.
-- On macOS 27.3 or later, optionally enable **Settings → macOS → Show downloads as a Live Activity**. While downloads are receiving data, macOS can show a separate progress indicator. Expand it for details on up to two downloads. Check **System Settings → Menu Bar → Live Activities** if it doesn't appear. The regular Tideport menu remains available on macOS 27 and later.
-- **Hide transfer names in the menu bar** uses numbered labels in the panel and Live Activity. The main window, Finder and notification previews can still display filenames.
+- **Hide transfer names in the menu bar** uses numbered labels in the panel and Live Activity, including VoiceOver labels. The main window, Finder and notification previews can still display filenames.
 - **Show Transfers** (⌘0 in the panel) restores the window, clears the search and selects **All Transfers**. You can hide the Dock icon when both Transfers and Settings close. **Start in the menu bar at login** starts the installed app silently after first-run setup. These options are off by default.
 - On wake, Tideport rechecks the selected network interface and mounted drives. Review any connection, storage or recovery warnings before resuming.
 - Use the Dock shortcut menu to pause, resume or add a magnet. The badge counts active downloads. The progress bar weights them by selected size.
 - Right-click a completed file in the inspector for Quick Look, Open or Show in Finder.
 - Enable battery pausing or prevent idle sleep during active downloads. Automatic resume respects manual stops and storage holds.
 - Choose **Settings → Speed** for scheduled alternative limits. Overnight windows follow the selected start days. Manual overrides last until the next boundary or restart.
+
+### Live Activities
+
+On macOS 27.3 or later, enable **Settings → macOS → Continue transfers in the menu bar** and **Show downloads as a Live Activity**. Expand the system indicator to see progress and control up to two downloads.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/live-activity-dark.png">
+  <img src="docs/screenshots/live-activity-light.png" width="346" alt="Live Activity preview with a Pause button for a download at 73% and a Resume button for one paused at 42%">
+</picture>
+
+Choose **Pause** beside a download to keep it available for **Resume**. Transfers stopped elsewhere stay out of the activity. In this ad hoc beta, a control can bring Tideport forward. After closing the activity, use the sailboat menu or Transfers to resume.
+
+Tideport follows changes in **System Settings → Menu Bar → Live Activities** while it runs. Turning off Live Activities removes the indicator and leaves the downloads and regular menu alone. The preview above uses the extension’s SwiftUI view in a sample window.
 
 ### Storage and recovery
 
