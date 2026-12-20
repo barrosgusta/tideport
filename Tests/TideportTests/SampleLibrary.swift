@@ -27,6 +27,7 @@ func sampleLibrary() throws -> Library {
             "progress": item.2, "savePath": "Downloads", "contentPath": "", "size": item.5,
             "dlspeed": index == 0 ? 5_324_800 : 0, "upspeed": index == 1 ? 482000 : 0, "ratio": item.2,
             "uploaded": 0, "downloaded": Int(Double(item.5) * item.2), "addedOn": 1_797_700_000 - index,
+            "completedOn": item.2 == 1 ? 1_797_701_000 - index : 0,
             "eta": index == 0 ? 109 : 8_640_000, "numSeeds": 14, "numLeechs": 3, "hasMetadata": true,
             "forceStart": false, "seqDl": false, "fLPiecePrio": false,
         ]

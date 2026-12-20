@@ -55,6 +55,7 @@ On a 2× display, run `Tools/capture-windows.sh` in a graphical session with per
 | `transfers` | 1140 × 774 | All Transfers with speed history |
 | `transfers-narrow` | 770 × 700 | All Transfers in compact layout |
 | `automation` | 960 × 700 | Rules with an RSS rule and a Smart Folder |
+| `menu-bar` | 342 × content height | Live activity and two recent completions in a native sample panel |
 | `connection` | 620 × 664 | Connection settings with an unavailable sample tunnel |
 
 The tool captures the active window with `screencapture -l` in English, light and dark modes. Follow the [native window guide](https://github.com/barrosgusta/engineering-guidelines/blob/main/screenshots.md) for manual captures. Inspect both appearances at README size, including the title bar, controls, rounded corners, transparency and full shadow. Check for personal data. Copy only reviewed original PNGs into [docs/screenshots](docs/screenshots) using `<view>-light.png` and `<view>-dark.png`. Offscreen test images stay in `build/screens`.

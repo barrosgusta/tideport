@@ -191,11 +191,8 @@ private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"
 @MainActor func renderMenuPanel() async throws {
     _ = NSApplication.shared
     let library = try sampleLibrary()
-    let icon = ProcessInfo.processInfo.environment["TIDEPORT_TEST_ICON"].flatMap {
-        NSImage(contentsOfFile: $0)
-    }
     let view = NSHostingView(
-        rootView: MenuPanel(library: library, icon: icon)
+        rootView: MenuPanel(library: library)
             .background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .light))
     let folder = URL(fileURLWithPath: try #require(snapshots))
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

@@ -68,6 +68,7 @@ extension Engine {
             inactiveSeedingTimeLimit: limits["inactiveSeedingTimeLimit"].flatMap(Int.init),
             shareLimitsMode: limits["shareLimitsMode"], shareLimitAction: limits["shareLimitAction"],
             origin: item.origin, originLocation: item.originLocation, lastActive: s.lastActive,
+            completedOn: s.completed > 0 ? s.completed : nil,
             fileTypes: item.fileTypes, schedule: item.schedule, ruleNotification: item.completion?.notify)
     }
 

@@ -22,6 +22,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
     package var origin: ImportSource?
     package var originLocation: String?
     package var lastActive: Int64?
+    package var completedOn: Int64?
     package var fileTypes: Set<String>?
     package var schedule: SpeedSchedule?
     package var ruleNotification: Bool?

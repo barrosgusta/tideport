@@ -4,6 +4,10 @@ import AppKit
 import SwiftUI
 import TransferCore
 
+private final class SamplePanel: NSWindow {
+    override var canBecomeKey: Bool { true }
+}
+
 @main @MainActor
 final class DocumentationApp: NSObject, NSApplicationDelegate {
     static func main() {
@@ -92,13 +96,38 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
         library.section = .automation
         try await pair("automation", width: 960, height: 700)
 
+        // Host the same menu content in a capturable panel without installing
+        // a second status item or reading the user's menu bar preferences.
+        let libraryWindow = window
+        defer { libraryWindow.close() }
+        let menu = NSHostingController(
+            rootView: MenuPanel(library: library)
+                .environment(\.locale, Locale(identifier: "en_US"))
+                .glassEffect(.regular, in: .rect(cornerRadius: 22))
+                .clipShape(.rect(cornerRadius: 22)))
+        let size = menu.view.fittingSize
+        menu.sizingOptions = []
+        let panel = SamplePanel(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered,
+            defer: false)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
+        panel.isReleasedWhenClosed = false
+        panel.isRestorable = false
+        panel.contentViewController = menu
+        window = panel
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        libraryWindow.orderOut(nil)
+        try await pair("menu-bar", width: 342, height: ceil(size.height))
+        panel.close()
+
         preferences.networkInterface = "utun4"
         preferences.listenPort = 52100
         library.preferences = preferences
         library.network = .unavailable("utun4")
         library.version = "2.1.3"
-        let libraryWindow = window
-        defer { libraryWindow.close() }
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 620, height: 570),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
@@ -113,7 +142,6 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
         window.contentViewController = settings
         window.center()
         window.makeKeyAndOrderFront(nil)
-        libraryWindow.orderOut(nil)
         try await Task.sleep(for: .milliseconds(400))
         try await pair("connection", width: 620, height: 664)
     }
