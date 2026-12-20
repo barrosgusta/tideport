@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import Foundation
+import Synchronization
 import Testing
 
 @testable import TransferCore
@@ -291,4 +292,73 @@ func completionRuleWaitsForMoveAndPreservesExistingFile(conflict: Bool) async th
     #expect(try await receiver.synchronize().completions.isEmpty)
     #expect(await receiver.profile.transfers[key]?.completion == nil)
     await receiver.stop()
+}
+
+@Test(.timeLimit(.minutes(1))) func networkHoldAndLoopbackTransfer() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let seed = root.appending(path: "Seed")
+    let destination = root.appending(path: "Received")
+    let file = root.appending(path: "sample.torrent")
+    let fm = FileManager.default
+    try fm.createDirectory(at: seed, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: root) }
+    let content = seed.appending(path: "Sample.bin")
+    let bytes = Data(repeating: 27, count: 524288)
+    try bytes.write(to: content)
+    let metadata = try await Engine.create(
+        source: content, format: "v1", trackers: [], comment: "", isPrivate: true
+    ) { _ in }
+    try metadata.write(to: file)
+    let loopback = try #require(NetworkDevice.available().first { $0.name == "lo0" })
+    let devices = Mutex([loopback])
+    let sender = Engine(localOnly: true)
+    let receiver = Engine(testDevices: { devices.withLock { $0 } })
+    do {
+        try await sender.start(profile: root.appending(path: "Seeder"))
+        let library = root.appending(path: "Receiver")
+        try await receiver.start(profile: library)
+        var draft = Addition(preferences: await sender.preferences, url: file)
+        draft.metadata = try await sender.parse(file)
+        draft.destination = seed.path
+        let id = try await sender.add(draft)
+        _ = try await waitFor(sender) { $0.status == "Seeding" }
+        var prefs = await receiver.preferences
+        prefs.networkInterface = "lo0"
+        try await receiver.update(prefs)
+        draft.metadata = try await receiver.parse(file)
+        draft.destination = destination.path
+        try await receiver.add(draft)
+        try await receiver.perform(.force(true), ids: [id])
+        let peer = "127.0.0.1:\(await sender.port)"
+        devices.withLock { $0 = [] }
+        let held = try await receiver.synchronize()
+        #expect(held.network == .unavailable("lo0"))
+        #expect(held.rows?.first?.status == "Network paused")
+        #expect(await receiver.port == 0)
+        await #expect(throws: EngineFailure.self) { try await receiver.perform(.peer(peer), ids: [id]) }
+        try await receiver.perform(.stop, ids: [id])
+        devices.withLock { $0 = [loopback] }
+        #expect(try await receiver.synchronize().network == .confirm("lo0"))
+        try await receiver.confirmInterface("lo0")
+        _ = try await waitFor(receiver) { $0.stopped }
+        try await receiver.perform(.start, ids: [id])
+        try await receiver.perform(.peer(peer), ids: [id])
+        _ = try await waitFor(receiver) { $0.complete }
+        #expect(try Data(contentsOf: destination.appending(path: "Sample.bin")) == bytes)
+        devices.withLock { $0 = [] }
+        #expect(try await receiver.synchronize().rows?.first?.status == "Network paused")
+        #expect(await receiver.stop() == nil)
+        try await receiver.start(profile: library)
+        #expect(try await receiver.synchronize().network == .unavailable("lo0"))
+        devices.withLock { $0 = [loopback] }
+        #expect(try await receiver.synchronize().network == .confirm("lo0"))
+        try await receiver.confirmInterface("lo0")
+        _ = try await waitFor(receiver) { $0.status == "Seeding" }
+        #expect(await receiver.stop() == nil)
+        #expect(await sender.stop() == nil)
+    } catch {
+        await receiver.stop()
+        await sender.stop()
+        throw error
+    }
 }

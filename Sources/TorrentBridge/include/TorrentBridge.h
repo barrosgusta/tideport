@@ -37,10 +37,11 @@ typedef NS_ENUM(NSInteger, TPAction) {
 // All session operations, including destruction, are serialized by the Swift engine actor.
 @interface TPSession : NSObject
 - (nullable instancetype)initWithFolder:(NSURL *)folder options:(NSDictionary<NSString *, NSNumber *> *)options
-    localOnly:(BOOL)local error:(NSError **)error;
+    localOnly:(BOOL)local interface:(nullable NSString *)device blocked:(BOOL)blocked error:(NSError **)error;
 @property (readonly) NSString *version;
 @property (readonly) NSInteger port, nodes;
-- (BOOL)configure:(NSDictionary<NSString *, NSNumber *> *)options error:(NSError **)error;
+- (BOOL)configure:(NSDictionary<NSString *, NSNumber *> *)options
+    interface:(nullable NSString *)device blocked:(BOOL)blocked error:(NSError **)error;
 - (BOOL)beginPreview:(TPSource *)source directory:(NSString *)path error:(NSError **)error;
 - (BOOL)readPreview:(TPSource *)source error:(NSError **)error;
 - (void)cancelPreview;

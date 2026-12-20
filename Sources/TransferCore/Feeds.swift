@@ -4,7 +4,18 @@ import Foundation
 package enum FeedAction: Sendable { case subscribe, refresh, markRead, remove }
 
 extension Engine {
+    func cancelRequests() {
+        for request in requests.values { request.invalidateAndCancel() }
+        requests.removeAll()
+    }
+
     func fetch(_ source: String, limit: Int) async throws -> Data {
+        // URLSession does not inherit libtorrent's interface binding.
+        guard preferences.networkInterface == nil else {
+            throw EngineFailure.rejected(
+                "URL downloads are off while an interface is selected. Open a local torrent file or magnet instead."
+            )
+        }
         guard let url = URL(string: source), ["https", "http"].contains(url.scheme?.lowercased() ?? "") else {
             throw EngineFailure.rejected("Enter an HTTP or HTTPS URL.")
         }
@@ -13,7 +24,12 @@ extension Engine {
         configuration.urlCredentialStorage = nil
         configuration.timeoutIntervalForResource = 60
         let loader = URLSession(configuration: configuration)
-        defer { loader.invalidateAndCancel() }
+        let token = UUID()
+        requests[token] = loader
+        defer {
+            requests[token] = nil
+            loader.invalidateAndCancel()
+        }
         let (stream, response) = try await loader.bytes(from: url)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
             response.expectedContentLength <= limit
@@ -23,6 +39,7 @@ extension Engine {
             guard data.count < limit else { throw EngineFailure.rejected("Download exceeds the size limit.") }
             data.append(byte)
         }
+        guard requests[token] != nil else { throw CancellationError() }
         return data
     }
 
@@ -69,7 +86,9 @@ extension Engine {
     }
 
     package func subscriptions() async -> [String: Feed] {
-        guard polling == nil, directory != nil else { return feeds }
+        guard polling == nil, directory != nil, preferences.networkInterface == nil else {
+            return feedCache()
+        }
         let request = UUID()
         polling = request
         defer { if polling == request { polling = nil } }

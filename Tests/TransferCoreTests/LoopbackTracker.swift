@@ -14,7 +14,7 @@ final class LoopbackTracker {
         try self.init(body: body)
     }
 
-    init(body: Data) throws {
+    init(body: Data, responseDelay: TimeInterval = 0) throws {
         let config = NWParameters.tcp
         config.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: config)
@@ -25,7 +25,10 @@ final class LoopbackTracker {
         listener.newConnectionHandler = { connection in
             connection.start(queue: .global())
             connection.receive(minimumIncompleteLength: 1, maximumLength: 16384) { _, _, _, _ in
-                connection.send(content: response, completion: .contentProcessed { _ in connection.cancel() })
+                DispatchQueue.global().asyncAfter(deadline: .now() + responseDelay) {
+                    connection.send(
+                        content: response, completion: .contentProcessed { _ in connection.cancel() })
+                }
             }
         }
         listener.start(queue: .global())

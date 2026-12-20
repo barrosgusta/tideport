@@ -45,6 +45,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
         case "queuedDL", "queuedUP": "Queued"
         case "checkingDL", "checkingUP", "checkingResumeData": "Checking"
         case "moving": "Moving"
+        case "networkHold": "Network paused"
         default: state
         }
     }
@@ -127,6 +128,7 @@ package struct TransferStats: Decodable, Equatable {
 
 package struct Preferences: Codable, Equatable {
     // Optional storage keeps 0.4 libraries decodable.
+    package var networkInterface: String?
     private var interval: Int?
     package var rssMinutes: Int {
         get { interval ?? 15 }
