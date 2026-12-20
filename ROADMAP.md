@@ -4,6 +4,7 @@
 
 | Release | What you can try |
 | --- | --- |
+| [v0.8.0-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.1) | Live menu bar activity, quick controls, private transfer names and silent startup at login |
 | [v0.7.0-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.7.0-beta.1) | Network interface selection, automatic pause on disconnect and confirmation before resuming |
 | [v0.6.1-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.6.1-beta.1) | More room for the installer in Finder, live free-space checks and a cleaner transfer table |
 | [v0.6.0](https://github.com/barrosgusta/tideport/releases/tag/v0.6.0) | Download rules, RSS automation, Smart Folders, schedules and completion actions |
@@ -16,7 +17,6 @@ These are proposals. Priorities and version assignments can change.
 
 | Target | Possible scope |
 | --- | --- |
-| 0.8 | Live menu bar activity, quick controls, privacy and silent background startup |
 | 0.9 | Opt-in remote control with explicit access management |
 | 0.10 | Profile migration, localization and performance with large libraries |
 | 1.0 | Developer ID signing, notarization, verified updates and documented recovery |
