@@ -11,7 +11,8 @@ private let snapshots = ProcessInfo.processInfo.environment["TIDEPORT_SNAPSHOTS"
 
 @MainActor
 private func sampleLibrary() throws -> Library {
-    let library = Library()
+    let library = Library(
+        profile: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), localOnly: true)
     library.ready = true
     library.categories = ["Archives", "Linux", "Media"]
     let rows = [
@@ -262,4 +263,92 @@ private func sampleLibrary() throws -> Library {
     }
     let png = try #require(rep.representation(using: .png, properties: [:]))
     try png.write(to: folder.appending(path: "menu.png"))
+}
+
+@Test @MainActor func smartFolderFollowsLibraryAndSearch() throws {
+    let library = try sampleLibrary()
+    var folder = DownloadRule(smart: true)
+    folder.name = "Large archives"
+    folder.conditions[0].field = .larger
+    folder.conditions[0].value = "1024"
+    library.automation.rules = [folder]
+    library.section = .smart(folder.id, folder.name)
+    #expect(library.visible.map(\.name) == ["Fedora Workstation Live", "OpenStreetMap Brazil"])
+    library.query = "Fedora"
+    #expect(library.visible.count == 1)
+    library.query = ""
+    folder.conditions[0].field = .inactive
+    folder.conditions[0].value = "7"
+    let time = Date(timeIntervalSince1970: Double(library.torrents[0].addedOn) + 86400 * 8)
+    #expect(!folder.matches(RuleInput(library.torrents[0]), now: time))
+    #expect(folder.matches(RuleInput(library.torrents[2]), now: time))
+    folder.name = "Low ratio"
+    folder.conditions[0].field = .ratio
+    folder.conditions[0].value = "0.5"
+    library.automation.rules = [folder]
+    #expect(library.section?.title == "Low ratio")
+    #expect(library.visible.count == 2)
+    library.automation.rules = []
+    #expect(library.section == .transfers(.all))
+}
+
+@Test(.enabled(if: snapshots != nil, "Set TIDEPORT_SNAPSHOTS to a local output directory"))
+@MainActor func renderAutomation() async throws {
+    _ = NSApplication.shared
+    let library = try sampleLibrary()
+    var rule = DownloadRule()
+    rule.name = "Linux releases"
+    rule.source = .rss
+    rule.enabled = true
+    rule.autoDownload = true
+    rule.category = "Linux"
+    rule.tags = "arm64"
+    rule.conditions[0].value = "Fedora"
+    var exclude = Condition()
+    exclude.value = "beta"
+    exclude.exclude = true
+    rule.conditions.append(exclude)
+    var smart = DownloadRule(smart: true)
+    smart.name = "Large downloads"
+    smart.conditions[0].field = .larger
+    smart.conditions[0].value = "1024"
+    library.automation.rules = [rule, smart]
+    let folder = URL(fileURLWithPath: try #require(snapshots))
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    for (name, width, height) in [
+        ("rule", 600, 610), ("automation", 620, 510), ("automation-narrow", 280, 455), ("folder", 600, 448),
+    ] {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: .borderless,
+            backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = Group {
+            if name == "rule" {
+                RuleEditor(library: library, rule: rule)
+            } else if name == "folder" {
+                RuleEditor(library: library, rule: smart)
+            } else {
+                AutomationView(library: library)
+            }
+        }.background(Color(nsColor: .windowBackgroundColor)).environment(\.colorScheme, .light)
+        let view = NSHostingView(rootView: content)
+        window.contentView = view
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(180))
+        view.layoutSubtreeIfNeeded()
+        #expect(view.bounds.width <= CGFloat(width + 2))
+        let rep = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.displayIfNeeded()
+        if let context = NSGraphicsContext(bitmapImageRep: rep), let layer = view.layer {
+            context.cgContext.translateBy(x: 0, y: view.bounds.height)
+            context.cgContext.scaleBy(x: 1, y: -1)
+            layer.render(in: context.cgContext)
+        } else {
+            view.cacheDisplay(in: view.bounds, to: rep)
+        }
+        let png = try #require(rep.representation(using: .png, properties: [:]))
+        try png.write(to: folder.appending(path: name + ".png"))
+    }
 }

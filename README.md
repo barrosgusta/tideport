@@ -1,6 +1,6 @@
 # Tideport
 
-A native BitTorrent client for Apple silicon Macs running macOS 27 or later. Tideport 0.5.0 uses SwiftUI and embeds libtorrent directly. There is no Qt runtime, Web UI server, or background qBittorrent process.
+A native BitTorrent client for Apple silicon Macs running macOS 27 or later. Tideport 0.6.0 uses SwiftUI and embeds libtorrent directly. There is no Qt runtime, Web UI server, or background qBittorrent process.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
@@ -9,7 +9,29 @@ A native BitTorrent client for Apple silicon Macs running macOS 27 or later. Tid
 
 The screenshots use synthetic transfers. [See the narrow layout](docs/narrow.png).
 
-## New in 0.5.0
+## New in 0.6.0 · Smart downloads and automation
+
+Open **Automation** in the sidebar. Rules start disabled. Use **Preview Matches** to check current transfers and cached feed articles without contacting peers or adding anything.
+
+<img src="docs/rule.png" alt="Download rule matching Fedora releases from RSS and excluding beta articles" width="440" align="right">
+
+- **Download rules** can target a source, specific watched folder or feed. Match all or any inclusions by name, extension or size. Exclusions always veto a match. Unknown sizes need metadata.
+- **Actions** set a category, download folder, tags, queue position and download schedule. Rules run in list order. Later settings win and tags accumulate. Use the options menu to reorder rules.
+- **Manual imports** offer **Apply Rules** and **Undo Rules** in the Add sheet. Preview files first to use metadata conditions. Batch and watched imports apply enabled rules automatically.
+- **Smart Folders** track matching transfers without moving files. Try “Size above MiB” with 1024, “Added within days” with 2, or “Inactive for days” with 7. Search narrows the results. Older transfers can lack source history.
+- **Schedules** use local weekdays and times. Right-click a transfer and choose **Download Schedule…**. Overnight windows use the start day. Manual stops, battery and storage holds take precedence. Seeding can continue outside a window.
+- **On completion** can move a new download, notify you or show it in Finder. A conflicting move leaves existing files in place. Editing a rule affects future imports. Existing transfers keep their assigned actions.
+- **Pause Automation** in the menu bar or Automation view suspends rules, feed polling, watched imports, download schedule changes and pending completion actions. Active transfers and scheduled speed limits continue. **History** shows the latest 300 events.
+
+<br clear="right">
+
+### Automatic RSS downloads
+
+Enable RSS processing in **Settings → Downloads** and choose a refresh interval. Subscribe under **RSS Feeds**, then create an RSS rule and explicitly enable **Automatically download new matches**. Tideport checks feeds while running, including in the menu bar. Only use trusted feeds. Metadata requests can contact remote servers and peers.
+
+The first successful scan after subscription, an automatic RSS rule change or resuming automation records existing articles and skips them. Subsequent checks use article identifiers, links, recognizable publication dates and imported torrent hashes. Articles with unstable identifiers and missing dates can look new. Matching uses article titles and, when needed, torrent metadata. Tideport limits automatic processing to 25 candidates per feed per refresh. Review failed or skipped items in History and add them manually from RSS Feeds.
+
+## macOS integration
 
 <img src="docs/menu.png" alt="Menu bar with sample transfers, live speeds, speed limits and pause controls" width="342" align="right">
 
@@ -29,7 +51,7 @@ The screenshots use synthetic transfers. [See the narrow layout](docs/narrow.png
 
 Open **Recovery** in the sidebar if a transfer cannot be restored. You can retry, restore its backup, or select a matching original torrent. A backup or file repair leaves the transfer stopped for review. Repair from a torrent resets file selection. Check priorities before resuming. Reconnect missing external drives at their original locations.
 
-The app reads 0.4 profiles directly. It keeps a backup of the library index and each saved resume file. Damaged originals are preserved under `Damaged` during repair. These copies are on the same disk and cover metadata only. Keep separate backups of important downloads.
+The app reads 0.4 and 0.5 profiles directly. It keeps a backup of the library index and each saved resume file. Damaged originals are preserved under `Damaged` during repair. These copies are on the same disk and cover metadata only. Keep separate backups of important downloads.
 
 ## Using the app
 
@@ -60,7 +82,7 @@ TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings
 xcrun swift Tools/SmokeTest.swift build/macos/Tideport.app
 ```
 
-Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders, damaged resume files, drive recovery, storage and battery pauses, schedule boundaries, notification transitions, Dock progress and resizing. The optional smoke test briefly opens the ad hoc app at its welcome screen, inspects loaded libraries, then quits that process.
+Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders, damaged resume files, drive recovery, storage and battery pauses, schedule boundaries, notification transitions, Dock progress and resizing. Automation tests cover a local HTTP feed, cross-feed duplicates, paused and resumed automation, watched-folder rules, Smart Folders, and completion moves with and without conflicts. The optional smoke test briefly opens the ad hoc app at its welcome screen, inspects loaded libraries, then quits that process.
 
 ## Drag-to-Applications installer
 
@@ -82,7 +104,7 @@ Local builds are ad hoc signed. They have no Apple notarization. For Developer I
 - [TransferCore](Sources/TransferCore) serializes work on an engine actor. It stores app metadata in an atomic library index and uses libtorrent resume data per transfer. It checks for changes once a second in front and every five seconds in the background. Unchanged snapshots skip list replacement.
 - [TorrentBridge](Sources/TorrentBridge) adapts libtorrent’s C++ API to Swift through Objective-C++. It consumes state updates and asynchronous resume alerts, keeps metadata previews outside the transfer list, and flushes resume data on quit.
 
-This is an early independent client. Automatic migration from qBittorrent, RSS automation rules, search plugins and automatic updates remain future work. Internet swarm behavior and large real-world libraries still need field testing.
+This is an early independent client. Automatic migration from qBittorrent, search plugins and automatic updates remain future work. Internet swarm behavior and large real-world libraries still need field testing.
 
 ## Origins and license
 

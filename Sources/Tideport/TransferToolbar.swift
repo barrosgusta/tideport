@@ -69,6 +69,9 @@ struct TransferActions: View {
         Divider()
         if rows.count == 1, let item = rows.first {
             FinderActions(library: library, item: item)
+            Button("Download Schedule…", systemImage: "calendar.badge.clock") {
+                library.editor = .schedule(item)
+            }
             Button("Rename…", systemImage: "pencil") { library.editor = .rename(item) }
             Button("Copy Name", systemImage: "doc.on.doc") {
                 NSPasteboard.general.clearContents()

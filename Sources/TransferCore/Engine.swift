@@ -18,6 +18,11 @@ package enum EngineFailure: LocalizedError {
 struct Record: Codable {
     var name, category, tags, destination, magnet: String
     var temporary: String?
+    var origin: ImportSource?
+    var originLocation: String?
+    var fileTypes: Set<String>?
+    var schedule: SpeedSchedule?
+    var completion: CompletionPlan?
     var automaticHold: String?
     var manuallyStopped: Bool?
     var volumeIDs: [String: String]?
@@ -31,10 +36,14 @@ struct Profile: Codable {
     var alternate = false
     var categories = [String: String]()
     var transfers = [String: Record]()
+    var automation: Automation?
+    var events: [AutomationEvent]?
+    var rss: RSSHistory?
     var subscriptions = [String: Set<String>]()
 }
 
 package enum TransferAction: Sendable {
+    case schedule(SpeedSchedule)
     case start, stop
     case force(Bool)
     case top, up, down, bottom, recheck, reannounce
@@ -64,6 +73,8 @@ package actor Engine {
     private let localOnly: Bool
     var profile = Profile()
     var state = SyncState()
+    var feedGeneration = UUID()
+    var polling: UUID?
     var feeds = [String: Feed]()
     var lastFetched = [String: Date]()
     private var entries = [LogEntry]()
@@ -139,6 +150,8 @@ package actor Engine {
         native = nil
         previews.removeAll()
         fetching = nil
+        feedGeneration = UUID()
+        polling = nil
         feeds.removeAll()
         lastFetched.removeAll()
         directory = nil
@@ -159,6 +172,10 @@ package actor Engine {
     package func update(_ new: Preferences, alternate: Bool? = nil) throws {
         var next = profile
         next.preferences = new
+        if preferences.rssProcessingEnabled != new.rssProcessingEnabled {
+            next.rss?.baselines.removeAll()
+            invalidateFeeds()
+        }
         if new.options.reserveMiB != preferences.options.reserveMiB { policy.resumeAt = [:] }
         if new.options.schedule != preferences.options.schedule {
             policy.schedule = new.options.schedule.active(at: .now)
@@ -260,6 +277,7 @@ package actor Engine {
         defer { if input.metadata == nil, let metadata = draft.metadata { cancelPreview(metadata) } }
         try await draft.checkStorage()
         try Task.checkCancellation()
+        try validateAdmission(draft)
         let source: TPSource
         if let metadata = draft.metadata {
             guard let cached = previews[metadata.token] else {
@@ -276,6 +294,19 @@ package actor Engine {
         var record = Record(
             name: draft.name, category: draft.category, tags: draft.tags,
             destination: draft.destination, magnet: source.magnet, temporary: draft.temporaryFolder)
+        let facts = RuleInput(draft)
+        record.origin = facts.source
+        record.originLocation = facts.location.isEmpty ? nil : facts.location
+        if draft.metadata != nil { record.fileTypes = facts.extensions }
+        record.schedule = draft.schedule.enabled ? draft.schedule : nil
+        if !draft.completion.empty {
+            var plan = draft.completion
+            if !plan.folder.isEmpty {
+                plan.folder = URL(fileURLWithPath: plan.folder).standardizedFileURL.path
+                plan.volumeIDs = DriveIdentity.capture([plan.folder])
+            }
+            record.completion = plan
+        }
         record.volumeIDs = DriveIdentity.capture(record.paths)
         record.manuallyStopped = !draft.start
         record.automaticHold = draft.start ? reasonToPause(record) : nil
@@ -284,7 +315,22 @@ package actor Engine {
             stopped: !draft.start || record.automaticHold != nil, sequential: draft.sequential)
         profile.transfers[key] = record
         policy.nextCheck = .now
-        do { try persist() } catch {
+        let previousEvents = profile.events
+        let previousHistory = profile.rss
+        do {
+            if draft.priority != .normal {
+                try session.perform(draft.priority == .high ? .top : .bottom, key: key, value: "", index: 0)
+            }
+            if !draft.appliedRules.isEmpty {
+                recordEvent(
+                    facts.name.isEmpty ? key : facts.name,
+                    "Applied " + draft.appliedRules.joined(separator: ", "), .ran)
+            }
+            if draft.rssTicket != nil { profile.rss?.imported.insert(key) }
+            try persist()
+        } catch {
+            profile.rss = previousHistory
+            profile.events = previousEvents
             profile.transfers[key] = nil
             try? native?.remove(key, deleteFiles: false)
             throw error
@@ -306,6 +352,12 @@ package actor Engine {
                 try client.perform(command, key: id, value: value, index: Int32(index))
             }
             switch action {
+            case .schedule(let schedule):
+                guard schedule.valid else {
+                    throw EngineFailure.rejected("Check the schedule times and days.")
+                }
+                item.schedule = schedule.enabled ? schedule : nil
+                policy.nextCheck = .now
             case .start, .force:
                 let forced: Bool
                 if case .force(let value) = action { forced = value } else { forced = false }
@@ -330,6 +382,7 @@ package actor Engine {
                 try run(.firstLast, "", item.firstLast ? 0 : 1)
                 item.firstLast.toggle()
             case .move(let path):
+                guard state.moving[id] == nil else { throw EngineFailure.rejected("A move is in progress.") }
                 try run(.move, path)
                 state.moving[id] = path
             case .rename(let name): item.name = name

@@ -8,6 +8,7 @@
 #include <libtorrent/write_resume_data.hpp>
 #include <libtorrent/version.hpp>
 #include <filesystem>
+#include <ctime>
 #include <map>
 #include <set>
 #include <stdexcept>
@@ -120,7 +121,7 @@ static NSArray<TPFile *> *list(lt::torrent_info const& info, TransferHandle cons
 
 static Settings configuration(Options opts, bool local) {
     Settings s;
-    s.set_str(Settings::user_agent, "Tideport/0.5.0");
+    s.set_str(Settings::user_agent, "Tideport/0.6.0");
     auto port = std::to_string(opts[@"port"].intValue);
     s.set_str(Settings::listen_interfaces, local ? "127.0.0.1:0" : "0.0.0.0:" + port + ",[::]:" + port);
     if (local) {
@@ -149,11 +150,15 @@ static TPStatus *row(lt::torrent_status const& s, NSString *key) {
     r.path = text(s.save_path);
     r.problem = s.errc ? text(s.errc.message()) : @"";
     r.size = s.total_wanted;
-    r.downloaded = s.all_time_download;
+    // A short transfer can finish before libtorrent updates the cumulative counter.
+    r.downloaded = std::max(s.all_time_download, s.total_payload_download);
     r.uploaded = s.all_time_upload;
     r.downRate = s.download_payload_rate;
     r.upRate = s.upload_payload_rate;
     r.added = s.added_time;
+    auto last = std::max(s.last_upload, s.last_download);
+    r.lastActive = last == lt::time_point{} ? r.added : std::max<int64_t>(r.added,
+        std::time(nullptr) - std::chrono::duration_cast<std::chrono::seconds>(lt::clock_type::now() - last).count());
     r.seeds = s.num_seeds;
     r.leeches = std::max(0, s.num_peers - s.num_seeds);
     r.position = int(s.queue_position) + 1;

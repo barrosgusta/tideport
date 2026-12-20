@@ -73,7 +73,7 @@ struct FeedsView: View {
                                             let url = URL(string: link)
                                         {
                                             Button("Add Torrent…", systemImage: "plus.circle") {
-                                                library.receive(url)
+                                                library.receive(url, feed: path, title: article.title)
                                             }
                                         }
                                     }
@@ -85,11 +85,23 @@ struct FeedsView: View {
                                 Text(path).lineLimit(1).truncationMode(.middle)
                                 Spacer()
                                 Menu("Feed Options", systemImage: "ellipsis.circle") {
+                                    Button("New Download Rule…") {
+                                        var rule = DownloadRule()
+                                        rule.source = .rss
+                                        rule.location = path
+                                        library.editor = .rule(rule)
+                                    }
                                     Button("Refresh") {
-                                        library.perform { try await $0.feed(.refresh, url: path) }
+                                        library.perform {
+                                            try await $0.feed(.refresh, url: path)
+                                            _ = await $0.subscriptions()
+                                        }
                                     }
                                     Button("Mark All as Read") {
-                                        library.perform { try await $0.feed(.markRead, url: path) }
+                                        library.perform {
+                                            try await $0.feed(.markRead, url: path)
+                                            _ = await $0.subscriptions()
+                                        }
                                     }
                                     Button("Remove…", role: .destructive) { removing = path }
                                 }.fixedSize()
@@ -117,7 +129,7 @@ struct FeedsView: View {
         }
         .task {
             while !Task.isCancelled {
-                feeds = await library.engine.subscriptions()
+                feeds = await library.engine.feedCache()
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
         }

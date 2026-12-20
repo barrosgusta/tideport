@@ -7,13 +7,17 @@ import TransferCore
 final class LoopbackTracker {
     private let listener: NWListener
 
-    init(seederPort: Int) throws {
-        let config = NWParameters.tcp
-        config.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
-        listener = try NWListener(using: config)
+    convenience init(seederPort: Int) throws {
         let body =
             Data("d8:intervali60e5:peers6:".utf8)
             + Data([127, 0, 0, 1, UInt8(seederPort >> 8), UInt8(seederPort & 255), 101])
+        try self.init(body: body)
+    }
+
+    init(body: Data) throws {
+        let config = NWParameters.tcp
+        config.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: config)
         let response =
             Data(
                 "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"

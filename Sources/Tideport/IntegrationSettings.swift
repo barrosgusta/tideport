@@ -92,11 +92,14 @@ struct IntegrationSettings: View {
 
 struct ScheduleSettings: View {
     @Binding var schedule: SpeedSchedule
+    var download = false
     private let calendar = Calendar.current
 
     var body: some View {
         Section {
-            Toggle("Schedule alternative limits", isOn: $schedule.enabled)
+            Toggle(
+                download ? "Limit downloading to these times" : "Schedule alternative limits",
+                isOn: $schedule.enabled)
             if schedule.enabled {
                 HStack(spacing: 14) {
                     DatePicker("From", selection: time($schedule.start), displayedComponents: .hourAndMinute)
@@ -121,7 +124,10 @@ struct ScheduleSettings: View {
                     schedule.start > schedule.end
                         ? "Ends the following day. Days refer to the start time."
                         : "Uses the Mac’s local time.")
-                Text("Manual changes last until the next schedule boundary or relaunch.")
+                Text(
+                    download
+                        ? "Manually stopped transfers stay stopped. Seeding is unrestricted."
+                        : "Manual changes last until the next schedule boundary or relaunch.")
             }
         }
     }

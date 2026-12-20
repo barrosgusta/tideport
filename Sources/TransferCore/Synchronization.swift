@@ -3,6 +3,10 @@ import Foundation
 import TorrentBridge
 
 package struct LibrarySnapshot: Sendable {
+    package let automation: Automation
+    package let events: [AutomationEvent]
+    package let completions: [CompletionEvent]
+    package let feedURLs: [String]
     package let rows: [Torrent]?
     package let categoryPaths: [String: String]
     package var categories: [String] { categoryPaths.keys.sorted() }
@@ -17,6 +21,7 @@ package struct LibrarySnapshot: Sendable {
 struct SyncState {
     var rows = [String: Torrent]()
     var reset = true
+    var waitingForMove = Set<String>()
     var moving = [String: String]()
     var finished = [String: Date]()
     var lastUpload = [String: Date]()
@@ -24,6 +29,7 @@ struct SyncState {
 
     mutating func forget(_ id: String) {
         rows[id] = nil
+        waitingForMove.remove(id)
         moving[id] = nil
         finished[id] = nil
         lastUpload[id] = nil
@@ -53,7 +59,9 @@ extension Engine {
             ratioLimit: limits["ratioLimit"].flatMap(Double.init),
             seedingTimeLimit: limits["seedingTimeLimit"].flatMap(Int.init),
             inactiveSeedingTimeLimit: limits["inactiveSeedingTimeLimit"].flatMap(Int.init),
-            shareLimitsMode: limits["shareLimitsMode"], shareLimitAction: limits["shareLimitAction"])
+            shareLimitsMode: limits["shareLimitsMode"], shareLimitAction: limits["shareLimitAction"],
+            origin: item.origin, originLocation: item.originLocation, lastActive: s.lastActive,
+            fileTypes: item.fileTypes, schedule: item.schedule, ruleNotification: item.completion?.notify)
     }
 
     func shouldStop(_ row: Torrent, now: Date) -> Bool {
@@ -79,8 +87,19 @@ extension Engine {
         for s in try client.changes(full) {
             let id = s.identifier
             guard var item = profile.transfers[id] else { continue }
+            // Cache file types once for old profiles and magnets that just acquired metadata.
+            if s.metadata, item.fileTypes == nil, let files = try? client.files(id), !files.isEmpty {
+                item.fileTypes = RuleInput.types(files.map(\.path))
+                profile.transfers[id] = item
+            }
             // Commit a move only after libtorrent confirms the new save path.
             if !s.problem.isEmpty {
+                if let target = state.moving[id], item.completion?.folder == target {
+                    recordEvent(s.name, s.problem, .failed)
+                    item.completion = nil
+                    profile.transfers[id] = item
+                    try persist()
+                }
                 state.moving[id] = nil
             } else if let target = state.moving[id] {
                 if s.path == target {
@@ -92,6 +111,11 @@ extension Engine {
                     try persist()
                     try client.checkpoint(false)
                 }
+            } else if s.progress >= 1, item.temporary != nil, s.path == item.destination {
+                item.temporary = nil
+                item.volumeIDs = DriveIdentity.capture(item.paths)
+                profile.transfers[id] = item
+                try persist()
             } else if s.progress >= 1, item.temporary != nil, s.path != item.destination {
                 try client.perform(.move, key: id, value: item.destination, index: 0)
                 state.moving[id] = item.destination
@@ -139,7 +163,10 @@ extension Engine {
         let stats = TransferStats(
             dlInfoSpeed: down, upInfoSpeed: up, dlInfoData: received, upInfoData: sent,
             connectionStatus: client.port > 0 ? "Listening" : "Offline", dhtNodes: client.nodes)
+        let completions = try completeActions()
         return LibrarySnapshot(
+            automation: automation, events: profile.events ?? [], completions: completions,
+            feedURLs: profile.subscriptions.keys.sorted(),
             rows: changed ? Array(state.rows.values) : nil, categoryPaths: profile.categories,
             stats: stats, alternate: profile.alternate, fullUpdate: full,
             recovery: recovery.values.sorted { $0.id < $1.id }, restoredIndex: restoredIndex,

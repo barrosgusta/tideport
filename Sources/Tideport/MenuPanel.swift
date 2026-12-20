@@ -102,6 +102,12 @@ struct MenuPanel: View {
                         library.addLink()
                     }
                 }.disabled(library.addition != nil || library.batch != nil || library.editor != nil)
+                Button(
+                    library.automation.paused ? "Resume Automation" : "Pause Automation",
+                    systemImage: library.automation.paused ? "play.circle" : "pause.circle"
+                ) {
+                    library.toggleAutomation()
+                }.buttonStyle(.plain).foregroundStyle(.secondary)
                 if !library.recovery.isEmpty || !library.lowSpace.isEmpty {
                     Button("Review Issues", systemImage: "exclamationmark.triangle") {
                         show()

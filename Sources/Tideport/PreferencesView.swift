@@ -29,7 +29,18 @@ private struct SettingsForm: View {
                         Toggle("Start new torrents stopped", isOn: $draft.addStoppedEnabled)
                         Toggle("Add to top of queue", isOn: $draft.addToTopOfQueue)
                         Toggle("Preallocate disk space", isOn: $draft.preallocateAll)
-                        Toggle("Enable RSS processing", isOn: $draft.rssProcessingEnabled)
+                        Section("RSS") {
+                            Toggle("Enable RSS processing", isOn: $draft.rssProcessingEnabled)
+                            if draft.rssProcessingEnabled {
+                                Stepper(
+                                    "Refresh every \(draft.rssMinutes) minutes", value: $draft.rssMinutes,
+                                    in: 5...1440, step: 5)
+                                Text(
+                                    "Feeds refresh while Tideport runs. Enable automatic downloads in Automation."
+                                )
+                                .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
                 Tab("macOS", systemImage: "macbook") {

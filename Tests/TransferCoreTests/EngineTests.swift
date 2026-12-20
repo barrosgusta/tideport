@@ -210,3 +210,85 @@ private func waitFor(_ engine: Engine, matching predicate: (Torrent) -> Bool) as
     #expect(await receiver.stop() == nil)
     await sender.stop()
 }
+
+@Test(.timeLimit(.minutes(1)), arguments: [false, true])
+func completionRuleWaitsForMoveAndPreservesExistingFile(conflict: Bool) async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let original = root.appending(path: "Source")
+    let received = root.appending(path: "Downloads")
+    let archive = root.appending(path: "Archive")
+    let fm = FileManager.default
+    for directory in [original, received, archive] {
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    defer { try? fm.removeItem(at: root) }
+    let bytes = Data(repeating: 72, count: 262144)
+    let name = "fixture.bin"
+    let source = original.appending(path: name)
+    let final = archive.appending(path: name)
+    let file = root.appending(path: "sample.torrent")
+    try bytes.write(to: source)
+    let existing = Data("preserve me".utf8)
+    if conflict { try existing.write(to: final) }
+    let data = try await Engine.create(
+        source: source, format: "hybrid", trackers: [], comment: "", isPrivate: false
+    ) { _ in }
+    try data.write(to: file)
+    let sender = Engine(localOnly: true)
+    let receiver = Engine(localOnly: true)
+    let profile = root.appending(path: "Receiver")
+    try await sender.start(profile: root.appending(path: "Sender"))
+    try await receiver.start(profile: profile)
+    var draft = Addition(preferences: await sender.preferences, url: file)
+    draft.metadata = try await sender.parse(file)
+    draft.destination = original.path
+    let key = try await sender.add(draft)
+    _ = try await waitFor(sender) { $0.status == "Seeding" }
+    var prefs = await receiver.preferences
+    prefs.tempPathEnabled = true
+    prefs.tempPath = root.appending(path: "Incomplete").path
+    prefs.savePath = received.path
+    var download = Addition(preferences: prefs, url: file)
+    download.metadata = try await receiver.parse(file)
+    download.completion.folder = archive.path
+    download.completion.reveal = true
+    download.completion.notify = true
+    try await receiver.add(download)
+    var automation = Automation()
+    automation.paused = true
+    try await receiver.setAutomation(automation)
+    try await receiver.perform(.peer("127.0.0.1:\(await sender.port)"), ids: [key])
+    let local = received.appending(path: name)
+    _ = try await waitFor(receiver) {
+        $0.complete && $0.state != "moving" && fm.fileExists(atPath: local.path)
+    }
+    #expect(try Data(contentsOf: local) == bytes)
+    #expect(try await receiver.synchronize().completions.isEmpty)
+    automation.paused = false
+    try await receiver.setAutomation(automation)
+    var completions = [CompletionEvent]()
+    for _ in 0..<100 {
+        let snapshot = try await receiver.synchronize()
+        completions.append(contentsOf: snapshot.completions)
+        if !completions.isEmpty || snapshot.events.contains(where: { $0.result == .failed }) { break }
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    if conflict {
+        #expect(completions.isEmpty)
+        #expect(try Data(contentsOf: final) == existing)
+        #expect(try Data(contentsOf: local) == bytes)
+        #expect(try await receiver.synchronize().events.contains { $0.result == .failed })
+    } else {
+        #expect(completions.count == 1)
+        #expect(completions.first?.row.savePath == archive.path)
+        #expect(completions.first?.plan.reveal == true && completions.first?.plan.notify == true)
+        #expect(try Data(contentsOf: final) == bytes)
+        #expect(!fm.fileExists(atPath: local.path))
+    }
+    await receiver.stop()
+    await sender.stop()
+    try await receiver.start(profile: profile)
+    #expect(try await receiver.synchronize().completions.isEmpty)
+    #expect(await receiver.profile.transfers[key]?.completion == nil)
+    await receiver.stop()
+}

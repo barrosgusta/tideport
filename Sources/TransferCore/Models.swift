@@ -19,6 +19,12 @@ package struct Torrent: Decodable, Identifiable, Equatable {
     package let seedingTimeLimit, inactiveSeedingTimeLimit: Int?
     package let shareLimitsMode, shareLimitAction: String?
 
+    package var origin: ImportSource?
+    package var originLocation: String?
+    package var lastActive: Int64?
+    package var fileTypes: Set<String>?
+    package var schedule: SpeedSchedule?
+    package var ruleNotification: Bool?
     package var id: String { hash }
     package var tagNames: [String] {
         tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -90,11 +96,14 @@ package enum SectionChoice: Hashable {
     case transfers(StatusFilter)
     case category(String)
     case tag(String)
-    case feeds, log, recovery
+    case smart(UUID, String)
+    case feeds, log, recovery, automation
     package var title: String {
         switch self {
         case .transfers(let filter): filter.rawValue
         case .category(let name), .tag(let name): name
+        case .smart(_, let name): name
+        case .automation: "Automation"
         case .feeds: "RSS Feeds"
         case .log: "Execution Log"
         case .recovery: "Recovery"
@@ -118,6 +127,11 @@ package struct TransferStats: Decodable, Equatable {
 
 package struct Preferences: Codable, Equatable {
     // Optional storage keeps 0.4 libraries decodable.
+    private var interval: Int?
+    package var rssMinutes: Int {
+        get { interval ?? 15 }
+        set { interval = min(1440, max(5, newValue)) }
+    }
     private var integration: IntegrationOptions? = nil
     package var options: IntegrationOptions {
         get { integration ?? IntegrationOptions() }
@@ -221,5 +235,6 @@ package struct Feed: Decodable {
     package struct Article: Decodable {
         package let title, id, torrentURL, link, date: String?
         package let isRead: Bool?
+        package var enclosure: Bool?
     }
 }

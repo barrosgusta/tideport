@@ -60,6 +60,21 @@ struct LibraryView: View {
                 } header: {
                     Text("Categories")
                 }
+                Section("Smart Folders") {
+                    ForEach(library.automation.folders) { folder in
+                        Label(folder.name, systemImage: "folder.badge.gearshape")
+                            .tag(SectionChoice.smart(folder.id, folder.name))
+                            .contextMenu {
+                                Button("Edit Smart Folder…") { library.editor = .rule(folder) }
+                                Button("Remove Smart Folder", role: .destructive) {
+                                    library.removeRule(folder)
+                                }
+                            }
+                    }
+                    Button("New Smart Folder…", systemImage: "plus") {
+                        library.editor = .rule(DownloadRule(smart: true))
+                    }.buttonStyle(.plain).foregroundStyle(.secondary)
+                }
                 if !library.tags.isEmpty {
                     Section("Tags") {
                         ForEach(library.tags, id: \.self) { name in
@@ -68,6 +83,11 @@ struct LibraryView: View {
                     }
                 }
                 Section("Tools") {
+                    Label(
+                        "Automation",
+                        systemImage: library.automation.paused ? "pause.circle" : "bolt.horizontal.circle"
+                    )
+                    .tag(SectionChoice.automation)
                     Label("Recovery", systemImage: "clock.arrow.circlepath")
                         .badge(library.recovery.count).tag(SectionChoice.recovery)
                     Label("RSS Feeds", systemImage: "dot.radiowaves.left.and.right").tag(SectionChoice.feeds)
@@ -102,7 +122,11 @@ struct LibraryView: View {
             CreatorView(library: library)
         }
         .sheet(item: $library.editor, onDismiss: library.presentNext) { editor in
-            if case .limits(let rows) = editor {
+            if case .rule(let rule) = editor {
+                RuleEditor(library: library, rule: rule)
+            } else if case .schedule(let item) = editor {
+                DownloadSchedule(library: library, item: item, schedule: item.schedule ?? SpeedSchedule())
+            } else if case .limits(let rows) = editor {
                 SeedingLimitsView(library: library, rows: rows)
             } else {
                 EditView(library: library, editor: editor)
@@ -182,6 +206,7 @@ struct LibraryView: View {
                 }.padding(10).background(.bar)
             }
             switch library.section {
+            case .automation: AutomationView(library: library)
             case .recovery: RecoveryView(library: library)
             case .feeds: FeedsView(library: library)
             case .log: LogView(library: library)

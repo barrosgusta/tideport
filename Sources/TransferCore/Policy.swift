@@ -3,11 +3,16 @@ import Foundation
 import TorrentBridge
 
 package struct SpeedSchedule: Codable, Equatable, Sendable {
+    package init() {}
     package var enabled = false
     package var weekdays = Set(1...7)
     package var start = 9 * 60
     package var end = 18 * 60
-    package var valid: Bool { !enabled || (!weekdays.isEmpty && start != end) }
+    package var valid: Bool {
+        !enabled
+            || (!weekdays.isEmpty && weekdays.isSubset(of: Set(1...7)) && (0..<1440).contains(start)
+                && (0..<1440).contains(end) && start != end)
+    }
 
     package func active(at date: Date, calendar: Calendar = .current) -> Bool? {
         guard enabled, valid else { return nil }
@@ -20,6 +25,7 @@ package struct SpeedSchedule: Codable, Equatable, Sendable {
 }
 
 package struct IntegrationOptions: Codable, Equatable, Sendable {
+    package init() {}
     package var schedule = SpeedSchedule()
     package var onBattery = false
     package var preventSleep = false
@@ -64,7 +70,8 @@ extension Engine {
             let reserve = Int64(preferences.options.reserveMiB) * 1_048_576
             if item.paths.contains(where: { (Self.freeSpace($0) ?? 0) < reserve }) { return "Low disk space" }
         }
-        return preferences.options.onBattery && policy.onBattery ? "On battery" : nil
+        if preferences.options.onBattery && policy.onBattery { return "On battery" }
+        return scheduleHold(item, complete: complete, at: .now)
     }
 
     func applySchedule(at date: Date) throws {
@@ -74,7 +81,14 @@ extension Engine {
         policy.schedule = scheduled
     }
 
-    func protectStorage(free: (String) -> Int64? = Engine.freeSpace) throws {
+    func scheduleHold(_ item: Record, complete: Bool, at date: Date) -> String? {
+        guard !complete, let schedule = item.schedule else { return nil }
+        let held =
+            automation.paused ? item.automaticHold == "Outside schedule" : schedule.active(at: date) == false
+        return held ? "Outside schedule" : nil
+    }
+
+    func protectStorage(at now: Date = .now, free: (String) -> Int64? = Engine.freeSpace) throws {
         let client = try session
         let options = preferences.options
         let reserve = Int64(options.reserveMiB) * 1_048_576
@@ -110,6 +124,12 @@ extension Engine {
                 }
             }
             if reason == nil, options.onBattery && policy.onBattery { reason = "On battery" }
+            if reason == nil { reason = scheduleHold(item, complete: row.complete, at: now) }
+            if reason != item.automaticHold,
+                reason == "Outside schedule" || item.automaticHold == "Outside schedule"
+            {
+                recordEvent(row.name, reason ?? "Schedule opened", .ran)
+            }
             if let reason {
                 if !row.stopped { try client.perform(.stop, key: id, value: "", index: 0) }
                 if item.automaticHold != reason || !row.stopped {

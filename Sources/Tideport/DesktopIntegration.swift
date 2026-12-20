@@ -49,7 +49,7 @@ struct EventTracker {
                 {
                     completing.insert(row.id)
                 }
-                if row.state != "moving", completing.remove(row.id) != nil {
+                if row.state != "moving", completing.remove(row.id) != nil, row.ruleNotification != true {
                     events.append(.completed(row.id, row.name))
                 }
             }
@@ -136,6 +136,15 @@ struct EventTracker {
                 identifier: finishedCategory,
                 actions: [action], intentIdentifiers: [])
         ])
+    }
+    func complete(_ event: CompletionEvent) {
+        guard enabled else { return }
+        if event.plan.reveal { event.row.reveal() }
+        if event.plan.notify {
+            var options = IntegrationOptions()
+            options.notifyCompletion = true
+            notify(.completed(event.row.id, event.row.name), options: options)
+        }
     }
     private func notify(_ event: TransferEvent, options: IntegrationOptions) {
         guard Self.bundled, options.notifications else { return }

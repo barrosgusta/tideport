@@ -21,13 +21,18 @@ extension Library {
             draft.metadata = file
             draft.chooseCategory(category, paths: categoryPaths, defaultFolder: preferences.savePath)
             draft.start = start
+            if let watchID, let watch = storage.folders.first(where: { $0.id == watchID }) {
+                draft.origin = .watched
+                draft.originLocation = watch.path
+            }
+            draft = automation.applying(to: draft, paths: categoryPaths, defaultFolder: preferences.savePath)
             if draft.duplicate(in: torrents) != nil {
                 await engine.cancelPreview(file)
                 return false
             }
             try await draft.checkStorage()
             try Task.checkCancellation()
-            if let watchID, !storage.folders.contains(where: { $0.id == watchID }) {
+            if let watchID, automation.paused || !storage.folders.contains(where: { $0.id == watchID }) {
                 throw CancellationError()
             }
             guard ready, draft.valid else { throw EngineFailure.rejected("Cannot import this file.") }
@@ -41,7 +46,8 @@ extension Library {
     }
 
     func scanFolders() async {
-        guard ready, !storage.folders.isEmpty, !scanning, addition == nil, batch == nil else { return }
+        guard ready, !automation.paused, !storage.folders.isEmpty, !scanning, addition == nil, batch == nil
+        else { return }
         scanning = true
         defer { scanning = false }
         var added = 0
@@ -50,17 +56,20 @@ extension Library {
             do {
                 let files = try await folder.scan()
                 for item in files {
-                    guard ready, !Task.isCancelled, addition == nil, batch == nil,
+                    guard ready, !automation.paused, !Task.isCancelled, addition == nil, batch == nil,
                         storage.folders.contains(where: { $0.id == folder.id })
                     else { return }
                     do {
-                        if try await importFile(
+                        let imported = try await importFile(
                             item.url, category: folder.category, start: folder.start, watchID: folder.id)
-                        {
-                            added += 1
-                        }
+                        if imported { added += 1 }
+                        try await engine.importEvent(
+                            item.id, detail: imported ? "Imported from watched folder" : "Already in library",
+                            result: imported ? .ran : .skipped)
                         storage.record(item, in: folder)
                     } catch is CancellationError { return } catch {
+                        try? await engine.importEvent(
+                            item.id, detail: error.localizedDescription, result: .failed)
                         problem = "\(item.id) · \(error.localizedDescription)"
                     }
                 }
@@ -132,6 +141,10 @@ struct BatchView: View {
                 }
                 Toggle("Start transfers", isOn: $start)
             }
+            if !library.automation.paused && library.automation.actions.contains(where: \.enabled) {
+                Text("Matching rules apply after these defaults. Review individually to choose per transfer.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             let custom = library.categoryPaths[category] ?? ""
             Text(custom.isEmpty ? library.preferences?.savePath ?? "" : custom)
                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -139,7 +152,8 @@ struct BatchView: View {
             HStack {
                 Button("Review Individually") {
                     library.pending.insert(
-                        contentsOf: selection.sorted().map { (batch.urls[$0], category, start) }, at: 0)
+                        contentsOf: selection.sorted().map { (batch.urls[$0], category, start, nil, nil) },
+                        at: 0)
                     dismiss()
                 }.disabled(selection.isEmpty)
                 Spacer()

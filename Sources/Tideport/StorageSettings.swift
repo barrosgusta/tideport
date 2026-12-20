@@ -50,14 +50,15 @@ struct StorageSettings: View {
                     Button("Scan Now", systemImage: "arrow.clockwise") {
                         Task { await library.scanFolders() }
                     }.disabled(
-                        storage.folders.isEmpty || library.scanning || library.addition != nil
+                        library.automation.paused || storage.folders.isEmpty || library.scanning
+                            || library.addition != nil
                             || library.batch != nil)
                 }
             } header: {
                 Text("Watched Folders")
             } footer: {
                 Text(
-                    "Changes take effect immediately. Scans run while the app is running and keep the original .torrent files."
+                    "Use Automation to add rules for each folder or pause scanning. Original .torrent files stay in place."
                 )
             }
             Section {

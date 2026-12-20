@@ -135,7 +135,35 @@ private func sample(
         #expect(try await library.importFile(input, category: "", start: true) == false)
         let rule = WatchFolder(path: root.path, category: "Books", start: false, volumeID: nil)
         library.storage.add(rule)
+        var firstRule = DownloadRule()
+        firstRule.name = "Books"
+        firstRule.source = .watched
+        firstRule.location = root.path
+        firstRule.enabled = true
+        firstRule.tags = "read"
+        firstRule.conditions[0].field = .type
+        firstRule.conditions[0].value = "txt"
+        var secondRule = DownloadRule()
+        secondRule.name = "Demo files"
+        secondRule.source = .watched
+        secondRule.enabled = true
+        secondRule.tags = "example"
+        secondRule.conditions[0].value = "demo"
+        var automation = Automation()
+        automation.rules = [firstRule, secondRule]
+        automation.paused = true
+        try await library.engine.setAutomation(automation)
+        await library.refresh()
         await library.scanFolders()
+        #expect(library.storage.folders.first?.processed.isEmpty == true)
+        automation.paused = false
+        try await library.engine.setAutomation(automation)
+        await library.refresh()
+        await library.scanFolders()
+        await library.refresh()
+        #expect(library.torrents.first(where: { $0.id != first.id })?.tags == "read, example")
+        #expect(library.events.contains { $0.result == .ran })
+        #expect(library.events.contains { $0.result == .skipped })
         #expect(library.storage.issues.isEmpty)
         #expect(library.storage.folders.first?.processed.count == 2)
         var limits = SeedingLimits()

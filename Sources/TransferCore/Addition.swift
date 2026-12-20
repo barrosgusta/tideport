@@ -13,6 +13,14 @@ package struct Addition: Identifiable {
     package var tags = ""
     package var sequential = false
     package var metadata: Metadata?
+    package var origin: ImportSource?
+    package var originLocation = ""
+    package var articleTitle: String?
+    package var priority: QueuePlacement = .normal
+    package var schedule = SpeedSchedule()
+    package var completion = CompletionPlan()
+    package var appliedRules = [String]()
+    var rssTicket: UUID?
     package var skipped: Set<Int> = []
 
     package init(preferences: Preferences, url: URL? = nil) {
@@ -40,7 +48,9 @@ package struct Addition: Identifiable {
     }
 
     package func checkStorage() async throws {
-        for path in [destination, temporaryFolder].compactMap({ $0 }) {
+        for path in [destination, temporaryFolder, completion.folder.isEmpty ? nil : completion.folder]
+            .compactMap({ $0 })
+        {
             let check = await Destination.inspect(path)
             if let problem = check.problem {
                 throw EngineFailure.rejected("\(problem) (\(path))")

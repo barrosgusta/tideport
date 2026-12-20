@@ -90,13 +90,14 @@ struct EditView: View {
                     return
                 case .categoryFolder(let name):
                     try await library.engine.category(name, folder: folder, editing: true)
-                case .limits: return
+                case .limits, .schedule, .rule: return
                 case .tracker(let row):
                     try await library.engine.perform(.tracker(value), ids: [row.id])
                 case .peer(let row):
                     try await library.engine.perform(.peer(value), ids: [row.id])
                 case .feed:
                     try await library.engine.feed(.subscribe, url: value)
+                    Task { _ = await library.engine.subscriptions() }
                 }
                 await library.refresh()
                 dismiss()

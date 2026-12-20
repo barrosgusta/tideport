@@ -7,6 +7,7 @@ struct AddView: View {
     @State var draft: Addition
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
+    @State private var beforeRules: Addition?
     @State private var newCategory = false
     @State private var failure: String?
     @State private var request: String?
@@ -82,6 +83,40 @@ struct AddView: View {
                     TextField("Comma-separated tags", text: $draft.tags)
                 }
             }
+            if !draft.appliedRules.isEmpty {
+                HStack {
+                    Label(draft.appliedRules.joined(separator: ", "), systemImage: "checkmark.circle")
+                        .lineLimit(1).help("Rules applied to this draft")
+                    Spacer()
+                    Button("Undo Rules") {
+                        guard let original = beforeRules else { return }
+                        draft.destination = original.destination
+                        draft.category = original.category
+                        draft.tags = original.tags
+                        draft.priority = original.priority
+                        draft.schedule = original.schedule
+                        draft.completion = original.completion
+                        draft.appliedRules = []
+                        beforeRules = nil
+                    }
+                }
+            } else if draft.metadata != nil || Addition.accepts(draft.link) {
+                let matches = library.automation.matching(RuleInput(draft))
+                if !matches.isEmpty {
+                    HStack {
+                        Label(
+                            matches.map(\.name).joined(separator: ", "), systemImage: "bolt.horizontal.circle"
+                        ).lineLimit(1)
+                        Spacer()
+                        Button("Apply Rules") {
+                            beforeRules = draft
+                            draft = library.automation.applying(
+                                to: draft, paths: library.categoryPaths,
+                                defaultFolder: library.preferences?.savePath ?? draft.destination)
+                        }.help(matches.map(\.summary).joined(separator: "\n"))
+                    }
+                }
+            }
             if let temporary = draft.temporaryFolder {
                 Label("Incomplete files in \(temporary)", systemImage: "folder.badge.clock").font(.caption)
                     .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
@@ -145,16 +180,16 @@ struct AddView: View {
             HStack {
                 TextField("Magnet link or torrent URL", text: $draft.source)
                     .textFieldStyle(.roundedBorder)
-                    .disabled(request != nil || draft.metadata != nil)
+                    .disabled(request != nil || draft.metadata != nil || !draft.appliedRules.isEmpty)
                     .onChange(of: draft.source) { failure = nil }
                 if request != nil {
                     ProgressView().controlSize(.small)
                     Button("Stop") { request = nil }
                 } else if draft.metadata != nil {
-                    Button("Change Link") { discardPreview() }
+                    if draft.appliedRules.isEmpty { Button("Change Link") { discardPreview() } }
                 } else {
                     Button("Preview Files") { request = draft.link }
-                        .disabled(!Addition.accepts(draft.link) || duplicate != nil)
+                        .disabled(!Addition.accepts(draft.link) || duplicate != nil || draft.metadata != nil)
                 }
             }
             if draft.metadata == nil {

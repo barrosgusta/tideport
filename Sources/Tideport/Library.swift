@@ -19,6 +19,8 @@ enum Editor: Identifiable {
     case tracker(Torrent)
     case peer(Torrent)
     case feed
+    case rule(DownloadRule)
+    case schedule(Torrent)
     var id: String { title }
     var title: String {
         switch self {
@@ -30,6 +32,8 @@ enum Editor: Identifiable {
         case .tracker: "Add Tracker"
         case .peer: "Add Peer"
         case .feed: "Add RSS Feed"
+        case .rule(let model): model.smart ? "Smart Folder" : "Download Rule"
+        case .schedule: "Download Schedule"
         }
     }
     var value: String {
@@ -46,6 +50,19 @@ final class Library {
     let engine: Engine
     let storage: Storage
     let desktop: DesktopIntegration
+    var automation = Automation() {
+        didSet {
+            if case .smart(let id, _) = section {
+                section =
+                    automation.folders.first(where: { $0.id == id }).map { .smart(id, $0.name) }
+                    ?? .transfers(.all)
+            }
+        }
+    }
+    var events = [AutomationEvent]()
+    var feedURLs = [String]()
+    @ObservationIgnored private var feedMonitor: Task<Void, Never>?
+    @ObservationIgnored private var nextFolderUpdate = Date.distantPast
     var recovery = [RecoveryIssue]()
     var holds = [String: String]()
     var lowSpace = Set<String>()
@@ -98,14 +115,16 @@ final class Library {
     var creator = false
     var editor: Editor?
     var removal: [Torrent] = []
-    var pending: [(url: URL, category: String, start: Bool?)] = []
+    var pending: [(url: URL, category: String, start: Bool?, feed: String?, title: String?)] = []
     var sortOrder = [KeyPathComparator(\Torrent.addedOn, order: .reverse)] { didSet { rebuildVisible() } }
     private var refreshing = false
 
     private func rebuildVisible() {
         let scope = section ?? .transfers(.all)
+        var filter: DownloadRule?
+        if case .smart(let id, _) = scope { filter = automation.folders.first { $0.id == id } }
         visible = torrents.filter { item in
-            scope.includes(item)
+            (filter?.matches(RuleInput(item)) ?? scope.includes(item))
                 && (query.isEmpty
                     || [item.name, item.category, item.tags, item.hash].contains {
                         $0.localizedCaseInsensitiveContains(query)
@@ -116,6 +135,16 @@ final class Library {
 
     func startMonitoring() {
         guard monitor == nil, !shuttingDown else { return }
+        feedMonitor = Task { [weak self] in
+            while !Task.isCancelled {
+                if let self, self.ready, self.preferences?.rssProcessingEnabled == true,
+                    !self.automation.paused
+                {
+                    _ = await self.engine.subscriptions()
+                }
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+            }
+        }
         watcher = Task { [weak self] in
             while !Task.isCancelled {
                 await self?.scanFolders()
@@ -138,6 +167,8 @@ final class Library {
 
     @discardableResult func shutdown() async -> String? {
         shuttingDown = true
+        feedMonitor?.cancel()
+        feedMonitor = nil
         watcher?.cancel()
         watcher = nil
         monitor?.cancel()
@@ -226,6 +257,14 @@ final class Library {
     }
 
     private func apply(_ snapshot: LibrarySnapshot) {
+        if automation != snapshot.automation { automation = snapshot.automation }
+        if events.first?.id != snapshot.events.first?.id { events = snapshot.events }
+        if feedURLs != snapshot.feedURLs { feedURLs = snapshot.feedURLs }
+        if case .smart = section, snapshot.rows == nil, nextFolderUpdate <= .now {
+            nextFolderUpdate = Date.now.addingTimeInterval(30)
+            rebuildVisible()
+            selection.formIntersection(visible.map(\.id))
+        }
         if let rows = snapshot.rows {
             torrents = rows
             selection.formIntersection(Set(visible.map(\.id)))
@@ -246,6 +285,9 @@ final class Library {
         if lowSpace != snapshot.lowSpace { lowSpace = snapshot.lowSpace }
         if updateDesktop, let preferences {
             desktop.apply(torrents: torrents, lowSpace: lowSpace, holds: holds, options: preferences.options)
+        }
+        for event in snapshot.completions {
+            desktop.complete(event)
         }
         recordSpeed(snapshot.stats)
     }
@@ -311,7 +353,7 @@ final class Library {
         perform { [ids] engine in try await engine.perform(action, ids: ids) }
     }
 
-    func receive(_ url: URL) {
+    func receive(_ url: URL, feed: String? = nil, title: String? = nil) {
         guard
             (url.isFileURL && url.pathExtension.lowercased() == "torrent")
                 || Addition.accepts(url.absoluteString)
@@ -319,7 +361,7 @@ final class Library {
             errorMessage = "Choose a .torrent file, magnet link or HTTP URL."
             return
         }
-        pending.append((url, "", nil))
+        pending.append((url, "", nil, feed, title))
         presentNext()
     }
 
@@ -330,6 +372,11 @@ final class Library {
         let next = pending.removeFirst()
         var draft = Addition(preferences: preferences, url: next.url)
         draft.chooseCategory(next.category, paths: categoryPaths, defaultFolder: preferences.savePath)
+        if let feed = next.feed {
+            draft.origin = .rss
+            draft.originLocation = feed
+            draft.articleTitle = next.title
+        }
         if let start = next.start { draft.start = start }
         addition = draft
     }
