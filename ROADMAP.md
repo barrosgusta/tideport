@@ -4,6 +4,7 @@
 
 | Release | What you can try |
 | --- | --- |
+| [v0.8.0-beta.2](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.2) | Native Live Activities, category labels and fixes for window focus and compact rows |
 | [v0.8.0-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.1) | Live menu bar activity, quick controls, private transfer names and silent startup at login |
 | [v0.7.0-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.7.0-beta.1) | Network interface selection, automatic pause on disconnect and confirmation before resuming |
 | [v0.6.1-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.6.1-beta.1) | More room for the installer in Finder, live free-space checks and a cleaner transfer table |
