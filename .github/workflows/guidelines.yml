@@ -1,0 +1,35 @@
+name: Repository checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+  schedule:
+    - cron: '35 9 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  guidelines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check documentation, branch and PR title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 Tools/guidelines/check.py
+      - run: python3 Tools/check-screenshots.py
+  public-links:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash Tools/check-public.sh
