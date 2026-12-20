@@ -229,3 +229,29 @@ private func sample(
     #expect(Torrent.safeFile(root: folder, relative: "link") == nil)
     #expect(Torrent.safeFile(root: folder, relative: "missing") == nil)
 }
+
+@Test @MainActor func storageRefreshesWithoutEditingThePath() async throws {
+    let manager = FileManager.default
+    let location = manager.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? manager.removeItem(at: location) }
+    try Data().write(to: location)
+    var samples: [Destination] = []
+    let task = Task {
+        await WatchStorage.observe([location.path], interval: .milliseconds(20)) { readings in
+            if let reading = readings[location.path] { samples.append(reading) }
+        }
+    }
+    defer { task.cancel() }
+    for _ in 0..<100 where samples.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(try #require(samples.first).problem != nil)
+    try manager.removeItem(at: location)
+    try manager.createDirectory(at: location, withIntermediateDirectories: false)
+    for _ in 0..<100 where samples.last?.available == nil {
+        try await Task.sleep(for: .milliseconds(20))
+    }
+    task.cancel()
+    await task.value
+    let recovered = try #require(samples.last)
+    #expect(recovered.problem == nil)
+    #expect(recovered.available != nil)
+}

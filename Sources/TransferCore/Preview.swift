@@ -51,9 +51,17 @@ package struct PreviewNode: Identifiable, Sendable {
     }
 }
 
-package struct Destination: Sendable {
+package struct Destination: Sendable, Equatable {
     package let available: Int64?
     package let problem: String?
+
+    package static func readings(for paths: [String]) async -> [String: Self] {
+        var results: [String: Self] = [:]
+        for path in paths where results[path] == nil {
+            results[path] = await inspect(path)
+        }
+        return results
+    }
 
     // Look up the containing volume without creating a folder on a missing drive.
     @concurrent package static func inspect(_ path: String) async -> Self {

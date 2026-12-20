@@ -99,7 +99,8 @@ struct StorageSettings: View {
 
 private struct DestinationRow: View {
     let path: String
-    @State private var info: Destination?
+    @State private var readings = [String: Destination]()
+    private var info: Destination? { readings[path] }
 
     var body: some View {
         HStack {
@@ -111,7 +112,7 @@ private struct DestinationRow: View {
             } else if let size = info?.available {
                 Text("\(bytes(size)) free").foregroundStyle(.secondary)
             }
-        }.task(id: path) { info = await Destination.inspect(path) }
+        }.modifier(WatchStorage(paths: [path], readings: $readings, interval: .seconds(10)))
     }
 }
 
