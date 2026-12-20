@@ -10,7 +10,9 @@ files = [app]
 symlinks = {"Applications": "/Applications"}
 icon = os.path.join(app, "Contents", "Resources", "Tideport.icns")
 background = os.path.join(stage, "background.png")
-window_rect = ((220, 160), (620, 360))
+# Finder counts the title, tab, path and status bars in the outer window bounds.
+# Reserve the full 360 pt artwork area even when all four bars are visible.
+window_rect = ((220, 160), (620, 360 + 124))
 icon_size = 108
 text_size = 14
 icon_locations = {"Tideport.app": (155, 188), "Applications": (465, 188)}
