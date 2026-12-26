@@ -22,6 +22,7 @@ struct DownloadActivityState: Codable, Hashable, Sendable {
 
     var title: String { count == 1 ? "1 download" : "\(count) downloads" }
     var additionalCount: Int { max(0, count - rows.count) }
+    var cardTitle: String { additionalCount > 0 ? "\(rows.count) of \(title)" : title }
     var summary: String { outcome ?? "\(title), \(percent) percent" }
 
     static func final(completed: Bool) -> Self {

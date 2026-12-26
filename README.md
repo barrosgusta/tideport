@@ -82,11 +82,11 @@ With Live Activities enabled and allowed, the sailboat opens a standard command 
 
 On macOS 27.3 or later, enable **Settings → macOS → Show downloads as a Live Activity**. You can also opt in during setup. Upgrading without a saved choice offers the option once in Transfers. Existing choices stay in place.
 
-Live Activities work independently of the sailboat. Leave a window open if background transfers are off. Expand the system indicator for up to two downloads, their progress and an additional count. Seeding stays out of the activity.
+Live Activities work independently of the sailboat. Leave a window open if background transfers are off. Expand the system indicator to see progress for up to two downloads. If you have more, the header shows the total, for example **2 of 5 downloads**. Seeding stays out of the activity.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/live-activity-dark.png">
-  <img src="docs/screenshots/live-activity-light.png" width="346" alt="Live Activity preview with a Pause button for a download at 73% and a Resume button for one paused at 42%">
+  <img src="docs/screenshots/live-activity-light.png" width="358" alt="Live Activity showing two of five downloads, with Pause at 73% and Resume at 42%">
 </picture>
 
 Click a title to select that transfer in Tideport. Choose **Pause** beside a download to keep it available for **Resume**. Transfers stopped elsewhere stay out of the activity. In this ad hoc beta, a control can bring Tideport forward. After closing the activity, use Transfers to resume. A brief stall keeps the row for up to 15 seconds. A confirmed completion sends a short final status without names or controls.
