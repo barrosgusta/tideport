@@ -15,13 +15,25 @@
 | [v0.5.0](https://github.com/barrosgusta/tideport/releases/tag/v0.5.0) | Menu bar and Dock controls, notifications, recovery and low-storage protection |
 | [v0.4.0](https://github.com/barrosgusta/tideport/releases/tag/v0.4.0) | Independent SwiftUI app with embedded libtorrent, metadata previews and selective downloads |
 
+## 0.9 · Remote access
+
+Start with read-only access. Keep transfer and storage decisions on the Mac. Remote access must never override a manual stop, VPN hold, schedule or storage safeguard.
+
+| Milestone | Scope |
+| --- | --- |
+| 0.9.0-beta.1 · In review | [Read-only viewer](docs/remote-viewer.md), loopback and private HTTPS connectivity, QR or code pairing, approval on the Mac, hidden titles and per-browser revocation |
+| 0.9.0-beta.2 · Proposed | Separate Viewer and Controller permissions, pause and resume, alternative speed limits and clear reasons when an action is blocked |
+| 0.9.0-beta.3 · Proposed | Remote imports with previews, duplicate and free-space checks, and destinations approved on the Mac |
+| 0.9.0-beta.4 · Proposed | Sleep and reconnect behavior, VPN coexistence, session and permission review, physical device testing and large libraries |
+
+Public internet hosting, remote file deletion and remote network configuration are outside this series.
+
 ## Candidates for future releases
 
 These are proposals. Priorities and version assignments can change.
 
 | Target | Possible scope |
 | --- | --- |
-| 0.9 | Opt-in remote control with explicit access management |
 | 0.10 | Profile migration, localization and performance with large libraries |
 | 1.0 | Developer ID signing, notarization, verified updates and documented recovery |
 

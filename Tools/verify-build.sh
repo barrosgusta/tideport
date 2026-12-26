@@ -13,6 +13,9 @@ for key in CFBundleName CFBundleDisplayName CFBundleExecutable CFBundleIconName;
 done
 test "$(plutil -extract CFBundleIdentifier raw "$info")" = io.github.barrosgusta.Tideport
 test -s "$contents/Resources/Assets.car"
+for page in index.html viewer.js viewer.css; do
+    test -s "$contents/Resources/RemoteWeb/$page"
+done
 test -s "$contents/Resources/Tideport.icns"
 test "$(ls -A "$contents/MacOS")" = Tideport
 binaries=("$exe" "$contents/Frameworks/"*)

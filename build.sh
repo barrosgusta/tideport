@@ -27,6 +27,7 @@ exe="$contents/MacOS/Tideport"
 mkdir -p "$contents/MacOS" "$frameworks" "$resources"
 cp "$bin/Tideport" "$exe"
 cp Packaging/Info.plist "$contents/"
+cp -R Sources/Tideport/RemoteWeb "$resources/"
 cp COPYING COPYING.GPLv2 COPYING.GPLv3 AUTHORS Packaging/*-LICENSE.txt "$resources/"
 xcrun actool --output-format human-readable-text --notices --warnings --platform macosx \
     --minimum-deployment-target "$target" --target-device mac --app-icon Tideport \

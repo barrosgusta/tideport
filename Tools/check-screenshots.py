@@ -9,7 +9,8 @@ views = {
     "transfers": (1140, 774),
     "transfers-narrow": (770, 700),
     "automation": (960, 700),
-    "connection": (620, 664),
+    "connection": (720, 664),
+    "remote-viewer": (440, 720),
     "menu-bar": (300, 300),
     "live-activity": (312, 150),
 }

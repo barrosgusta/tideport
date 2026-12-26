@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f6fa,#15161a);
+  --surface: light-dark(white,#222429);
+  --text: light-dark(#191b21,#f5f6f8);
+  --muted: light-dark(#60646e,#b1b5be);
+  --line: light-dark(#e4e6ec,#393c42);
+  --blue: light-dark(#0064c8,#54adff);
+  --green: light-dark(#127447,#65d697);
+  --warn: light-dark(#934a00,#ffbe67);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  color: var(--text); background: var(--bg); font-variant-numeric: tabular-nums;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body, h1, p { margin: 0 }
+main { margin: auto; max-width: 46rem; padding: clamp(16px, 4vw, 32px) }
+header, .summary, .line { display: flex; align-items: center; gap: 12px }
+header { margin-bottom: 24px; line-height: 1.2 }
+header strong { font-size: 1.2rem; letter-spacing: -.03em }
+header svg { background: linear-gradient(160deg,#0883cd,#006096); color: white; border-radius: 10px; padding: 3px }
+#state, small, footer, #count, .info, .metrics span { color: var(--muted); font-size: .84rem }
+#state { margin-top: 2px }
+#state.live { color: var(--green) }
+#state.live::before { content: "● "; font-size: .72rem }
+button, input { border-radius: 10px; font: inherit; color: inherit; padding: 10px 12px; border: 1px solid var(--line) }
+button { cursor: pointer; font-weight: 550; background: var(--surface) }
+button:hover { filter: brightness(.95) }
+button:disabled { opacity: .6 }
+#leave { font-size: .87rem; margin-left: auto; min-height: 44px }
+#pair, #waiting, #rows, .metrics { background: var(--surface); border: 1px solid var(--line); border-radius: 18px }
+#pair, #waiting { padding: clamp(18px, 5vw, 30px); max-width: 26rem; margin: 7vh auto 0 }
+h1 { font-size: 1.38rem; letter-spacing: -.03em }
+p { margin: 12px 0 20px; color: var(--muted) }
+label { font-weight: 550; font-size: .9rem }
+input { display: block; margin: 6px 0 16px; width: 100%; background: var(--bg) }
+form button { width: 100%; color: white; background: #0064ce; border-color: transparent; margin: 6px 0 12px }
+#notice:empty { display: none }
+#notice, #note { color: var(--warn) }
+#match { font-size: 2rem; letter-spacing: .15em }
+.metrics { display: grid; grid-template-columns: 1fr 1fr; padding: 16px 0 }
+.metrics div { text-align: center; padding: 0 4px }
+.metrics div + div { border-left: 1px solid var(--line) }
+.metrics strong { display: block; font-size: clamp(1.05rem, 4.8vw, 1.5rem); letter-spacing: -.03em }
+.summary { justify-content: space-between; margin: 24px 2px 10px }
+#count { text-align: right }
+#rows { padding: 0 clamp(14px, 3vw, 22px) }
+article { padding: 16px 0; --tint: var(--muted) }
+article + article { border-top: 1px solid var(--line) }
+article[data-status="Downloading"] { --tint: var(--blue) }
+article[data-status="Seeding"], article[data-status="Completed"] { --tint: var(--green) }
+article[data-status="Error"], article[data-status="Missing files"] { --tint: var(--warn) }
+.line { justify-content: space-between; gap: 6px 12px }
+.line strong { overflow-wrap: anywhere; font-weight: 600 }
+.line b { font-size: .9rem }
+.info { flex-wrap: wrap; margin-top: 7px }
+.info span:first-child { color: var(--tint); font-weight: 500 }
+progress { display: block; width: 100%; height: 6px; margin-top: 8px; appearance: none; border: 0; border-radius: 6px; background: var(--line) }
+progress::-webkit-progress-bar { background: var(--line); border-radius: 6px }
+progress::-webkit-progress-value { background: var(--tint); border-radius: 6px }
+progress::-moz-progress-bar { background: var(--tint); border-radius: 6px }
+footer { text-align: center; margin: 16px 0 }

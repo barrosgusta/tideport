@@ -51,6 +51,7 @@ final class Library {
     let engine: Engine
     let storage: Storage
     let desktop: DesktopIntegration
+    let remote = RemoteViewer()
     var automation = Automation() {
         didSet {
             if case .smart(let id, _) = section {
@@ -194,6 +195,7 @@ final class Library {
         monitor?.cancel()
         monitor = nil
         ready = false
+        remote.stop()
         desktop.stop()
         return await engine.stop()
     }
@@ -202,6 +204,7 @@ final class Library {
         guard !shuttingDown else { return }
         ready = false
         watchNetwork(false)
+        remote.stop()
         desktop.stop()
         failure = error.localizedDescription
         reconnectAttempts += 1

@@ -56,7 +56,7 @@ For packaging changes also verify the [DMG](RELEASING.md). CI checks local links
 
 ## Native screenshots
 
-On a 2× display, run `Tools/capture-windows.sh` in a graphical session with permission for window capture. Leave the sample window in front. For local bottles on a removable disk, run `TIDEPORT_SAMPLE_APP="$PWD/build/check/Tideport.app" Tools/capture-windows.sh` after the bundle check so the sample app can load its libraries from its own bundle. The tool uses a temporary build, a separate bundle identifier, six synthetic transfers and two sample rules from [SampleLibrary.swift](Tests/TideportTests/SampleLibrary.swift). It starts no live transfers. Output goes to a new folder under `build/`.
+On a 2× display, run `Tools/capture-windows.sh` in a graphical session with permission for window capture. Leave the sample window in front. For local bottles on a removable disk, run `TIDEPORT_SAMPLE_APP="$PWD/build/check/Tideport.app" Tools/capture-windows.sh` after the bundle check so the sample app can load its libraries from its own bundle. The tool uses a temporary build, a separate bundle identifier, six synthetic transfers and two sample rules from [SampleLibrary.swift](Tests/TideportTests/SampleLibrary.swift). It starts no live transfers. The remote viewer capture loads the bundled HTML, CSS and JavaScript in a temporary WebKit window with a synthetic snapshot. It opens no listener and issues no credentials. Output goes to a new folder under `build/`.
 
 | View | Size in points | Selection |
 | --- | --- | --- |

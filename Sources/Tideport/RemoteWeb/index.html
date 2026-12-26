@@ -1,0 +1,52 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tideport · Remote viewer</title>
+  <link rel="stylesheet" href="/viewer.css">
+  <script defer src="/viewer.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36" fill="currentColor">
+      <path d="M16 4v17H5L16 4Zm3 3 11 14H19zM3 23h30l-4 5H7z"/>
+      <path d="M5 31q3 2 6 0t6 0 6 0 7 0" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" fill="none"/>
+    </svg>
+    <div><strong>Tideport</strong><div id="state" role="status">Remote viewer</div></div>
+    <button id="leave" hidden>Disconnect</button>
+  </header>
+  <section id="pair">
+    <h1>Pair this browser</h1>
+    <p>On your Mac, open Tideport → Settings → Remote and select <b>Pair Browser</b>.</p>
+    <form autocomplete="off">
+      <label for="code">One-time code</label>
+      <input id="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" placeholder="8 digits" required>
+      <label for="label">Browser name</label>
+      <input id="label" maxlength="32" placeholder="My phone" pattern="[a-zA-Z0-9 ._\-]{1,32}" required>
+      <button type="submit">Request access</button>
+    </form>
+    <p id="notice" role="alert"></p>
+    <small>Read-only access for this tab. Reloading requires a new code.</small>
+  </section>
+  <section id="waiting" hidden>
+    <h1>Check your Mac</h1>
+    <p>Approve the request in Tideport only if this number matches.</p>
+    <strong id="match"></strong>
+  </section>
+  <section id="dashboard" hidden>
+    <div class="metrics">
+      <div><span>↓ Download</span><strong id="down"></strong></div>
+      <div><span>↑ Upload</span><strong id="up"></strong></div>
+    </div>
+    <p id="note" hidden></p>
+    <div class="summary"><h1>Transfers</h1><span id="count"></span></div>
+    <div id="rows"></div>
+    <footer>Read-only · <span id="updated"></span></footer>
+  </section>
+  <noscript>Enable JavaScript to use the viewer.</noscript>
+</main>
+</body>
+</html>

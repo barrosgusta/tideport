@@ -93,6 +93,9 @@ struct SettingsForm: View {
                         }.disabled(!draft.queueingEnabled)
                     }
                 }
+                Tab("Remote", systemImage: "ipad.and.iphone", value: 6) {
+                    RemoteSettings(library: library)
+                }
             }.formStyle(.grouped)
             Divider()
             HStack {
@@ -136,7 +139,7 @@ struct SettingsForm: View {
                     }
                 }.keyboardShortcut(.defaultAction).disabled(!valid)
             }.padding().disabled(saving || library.preferences == draft)
-        }.frame(width: 620, height: 570)
+        }.frame(width: 720, height: 570)
     }
 
     private func restricted(_ setting: Binding<Bool>) -> Binding<Bool> {

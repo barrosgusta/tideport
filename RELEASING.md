@@ -27,6 +27,8 @@ Use Xcode 27.3 or newer for published builds with Live Activities. Verify that t
 
 Check both bundles for App Intents metadata. In an isolated profile, pause and resume one test transfer from the system activity while another stays stopped. Verify VoiceOver labels with privacy on and off, revoke and restore Live Activities permission, then check completion and early dismissal. The ad hoc package uses a Live Activity link to deliver the action to the host and may activate the app. For Developer ID builds, verify direct background intent delivery separately.
 
+For the [remote viewer](docs/remote-viewer.md), verify the listener is initially off. Pair a test browser on loopback and through a private HTTPS proxy with synthetic transfers. Check approval, title privacy, disconnect, revocation, expiry, network holds and a busy port. Inspect the packaged viewer resources and both appearances. Stop test routes after verification.
+
 Default builds are ad hoc signed. Explicitly mark these as unnotarized pre-releases. For stable builds, omit `BETA_NUMBER`, export the Developer ID `SIGN_IDENTITY` for both scripts, and complete notarization and stapling separately. Verify the final ticket, signature, Gatekeeper acceptance and mounted copy. Recompute the checksum after any change to the DMG, including stapling. Keep signing material outside Git.
 
 ## Publish and verify
