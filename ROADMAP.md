@@ -4,6 +4,7 @@
 
 | Release | What you can try |
 | --- | --- |
+| [v0.9.0-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.9.0-beta.1) | Read-only browser dashboard, one-time pairing, Mac approval and access revocation |
 | [v0.8.0-beta.5](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.5) | Wider Live Activity with larger text, a combined count and a fix for disappearing Resume controls |
 | [v0.8.0-beta.4](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.4) | Independent Live Activities, native sailboat commands, progress bars, transfer selection and brief stall recovery |
 | [v0.8.0-beta.3](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.3) | Pause and resume from Live Activities, permission updates, VoiceOver labels and final download status |
@@ -21,7 +22,7 @@ Start with read-only access. Keep transfer and storage decisions on the Mac. Rem
 
 | Milestone | Scope |
 | --- | --- |
-| 0.9.0-beta.1 · In review | [Read-only viewer](docs/remote-viewer.md), loopback and private HTTPS connectivity, QR or code pairing, approval on the Mac, hidden titles and per-browser revocation |
+| 0.9.0-beta.1 · Shipped | [Read-only viewer](docs/remote-viewer.md), loopback and private HTTPS connectivity, QR or code pairing, approval on the Mac, hidden titles and per-browser revocation |
 | 0.9.0-beta.2 · Proposed | Separate Viewer and Controller permissions, pause and resume, alternative speed limits and clear reasons when an action is blocked |
 | 0.9.0-beta.3 · Proposed | Remote imports with previews, duplicate and free-space checks, and destinations approved on the Mac |
 | 0.9.0-beta.4 · Proposed | Sleep and reconnect behavior, VPN coexistence, session and permission review, physical device testing and large libraries |
