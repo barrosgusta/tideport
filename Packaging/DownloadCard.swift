@@ -61,6 +61,7 @@ struct DownloadRows: View {
                     }
                     if let token = row.token {
                         control(row, token: token)
+                            .accessibilityLabel("\(row.action) \(row.name)")
                     }
                 }
             }
@@ -73,7 +74,6 @@ struct DownloadRows: View {
 
     @ViewBuilder private func control(_ row: DownloadActivityState.Row, token: String) -> some View {
         let icon = Image(systemName: row.paused == true ? "play.fill" : "pause.fill")
-            .accessibilityLabel("\(row.action) \(row.name)")
         let label = Group {
             if isCard {
                 icon.font(.system(size: 16, weight: .semibold))
@@ -81,6 +81,7 @@ struct DownloadRows: View {
                     .frame(width: 40, height: 40)
                     .background(.primary.opacity(0.15), in: Circle())
                     .contentShape(Circle())
+                    .accessibilityElement(children: .ignore)
             } else {
                 icon.frame(width: 24, height: 24)
             }
