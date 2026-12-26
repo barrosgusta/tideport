@@ -21,6 +21,7 @@ package struct LibrarySnapshot: Sendable {
 
 struct SyncState {
     var rows = [String: Torrent]()
+    var remoteTargets = [String: RemoteTarget]()
     var reset = true
     var waitingForMove = Set<String>()
     var moving = [String: String]()
@@ -30,6 +31,7 @@ struct SyncState {
 
     mutating func forget(_ id: String) {
         rows[id] = nil
+        remoteTargets[id] = nil
         waitingForMove.remove(id)
         moving[id] = nil
         finished[id] = nil
@@ -48,6 +50,8 @@ extension Engine {
             && s.problem.isEmpty && !s.state.hasPrefix("stopped")
         let eta =
             !waiting && s.downRate > 0 ? Int64(Double(s.size) * (1 - s.progress) / Double(s.downRate)) : 0
+        let target = state.remoteTargets[s.identifier] ?? RemoteTarget(id: s.identifier, paused: false)
+        state.remoteTargets[s.identifier] = target
         return Torrent(
             hash: s.identifier,
             name: item.name.isEmpty ? (s.name.isEmpty ? s.identifier : s.name) : item.name,
@@ -67,7 +71,8 @@ extension Engine {
             seedingTimeLimit: limits["seedingTimeLimit"].flatMap(Int.init),
             inactiveSeedingTimeLimit: limits["inactiveSeedingTimeLimit"].flatMap(Int.init),
             shareLimitsMode: limits["shareLimitsMode"], shareLimitAction: limits["shareLimitAction"],
-            origin: item.origin, originLocation: item.originLocation, lastActive: s.lastActive,
+            remoteTarget: target, origin: item.origin, originLocation: item.originLocation,
+            lastActive: s.lastActive,
             completedOn: s.completed > 0 ? s.completed : nil,
             fileTypes: item.fileTypes, schedule: item.schedule, ruleNotification: item.completion?.notify)
     }

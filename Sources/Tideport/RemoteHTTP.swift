@@ -121,7 +121,7 @@ enum ViewerTransport {
     @concurrent
     static func serve(
         _ connection: NetworkConnection<TCP>, origin: ViewerOrigin,
-        reply: @escaping @MainActor @Sendable (ViewerRequest) -> ViewerResponse
+        reply: @escaping @MainActor @Sendable (ViewerRequest) async -> ViewerResponse
     ) async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { try? await Task.sleep(for: .seconds(5)) }

@@ -29,7 +29,7 @@
       <button type="submit">Request access</button>
     </form>
     <p id="notice" role="alert"></p>
-    <small>Read-only access for this tab. Reloading requires a new code.</small>
+    <small>Your Mac chooses Viewer or Controller access. Reloading requires a new code.</small>
   </section>
   <section id="waiting" hidden>
     <h1>Check your Mac</h1>
@@ -41,12 +41,28 @@
       <div><span>↓ Download</span><strong id="down"></strong></div>
       <div><span>↑ Upload</span><strong id="up"></strong></div>
     </div>
+    <div id="controls" hidden>
+      <div class="bulk">
+        <button id="pauseAll">Pause All</button>
+        <button id="resumeAll">Resume All</button>
+      </div>
+      <button id="speed" role="switch" aria-checked="false">Alternative speed limits</button>
+    </div>
     <p id="note" hidden></p>
+    <div id="feedback" role="status"></div>
     <div class="summary"><h1>Transfers</h1><span id="count"></span></div>
     <div id="rows"></div>
-    <footer>Read-only · <span id="updated"></span></footer>
+    <footer><span id="role"></span> · <span id="updated"></span></footer>
   </section>
   <noscript>Enable JavaScript to use the viewer.</noscript>
+  <dialog id="confirm" aria-labelledby="question" aria-describedby="scope">
+    <h2 id="question"></h2>
+    <p id="scope"></p>
+    <div class="bulk">
+      <button id="cancel" autofocus>Cancel</button>
+      <button id="apply"></button>
+    </div>
+  </dialog>
 </main>
 </body>
 </html>

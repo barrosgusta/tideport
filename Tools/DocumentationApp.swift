@@ -180,8 +180,13 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
 
         // Render the bundled dashboard in a disposable WebKit view with no network or pairing keys.
         library.network = .automatic
-        library.torrents = Array(library.torrents.prefix(4))
-        let sample = try JSONEncoder().encode(RemoteSnapshot(library, showNames: true))
+        library.torrents = Array(library.torrents.prefix(3))
+        for index in library.torrents.indices {
+            let row = library.torrents[index]
+            library.torrents[index].remoteTarget = RemoteTarget(id: row.id, paused: row.stopped)
+        }
+        let sample = try JSONEncoder().encode(
+            RemoteSnapshot(library, showNames: true, controls: RemoteCommands()))
         func asset(_ name: String) throws -> String {
             guard let url = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "RemoteWeb")
             else { throw EngineFailure.rejected("Missing viewer resource.") }
@@ -213,6 +218,6 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
                 """
         _ = try await page.callJavaScript(
             script, arguments: ["sample": String(decoding: sample, as: UTF8.self)])
-        try await pair("remote-viewer", width: 440, height: 720)
+        try await pair("remote-viewer", width: 440, height: 750)
     }
 }

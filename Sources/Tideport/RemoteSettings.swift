@@ -10,7 +10,7 @@ struct RemoteSettings: View {
         Form {
             Section {
                 Toggle(
-                    "Enable remote viewer",
+                    "Enable remote access",
                     isOn: Binding(
                         get: { remote.origin != nil },
                         set: { enabled in
@@ -26,7 +26,7 @@ struct RemoteSettings: View {
                     } else {
                         ProgressView("Starting viewer…").controlSize(.small)
                     }
-                    Toggle("Show transfer names to all viewers", isOn: $remote.showNames)
+                    Toggle("Show transfer names to all browsers", isOn: $remote.showNames)
                 } else {
                     TextField("Private HTTPS address", text: $remote.address, prompt: Text("Optional"))
                         .autocorrectionDisabled()
@@ -35,7 +35,7 @@ struct RemoteSettings: View {
                     }
                 }
             } header: {
-                Text("Read-only access")
+                Text("Browser access")
             } footer: {
                 if remote.origin == nil {
                     Text(
@@ -69,23 +69,52 @@ struct RemoteSettings: View {
                                         0, browser.lastSeen.duration(to: .now).components.seconds)
                                     Text(
                                         seconds < 15
-                                            ? "Connected · Viewer" : "Last seen \(seconds)s ago · Viewer"
+                                            ? "Connected" : "Last seen \(seconds)s ago"
                                     )
                                     .font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             Spacer()
+                            Picker(
+                                "Access for \(browser.label)",
+                                selection: Binding(
+                                    get: { browser.role },
+                                    set: { remote.access.setRole($0, for: browser.id, at: .now) }
+                                )
+                            ) {
+                                ForEach(RemoteAccess.Role.allCases, id: \.self) { role in
+                                    Text(role.rawValue).tag(role)
+                                }
+                            }.labelsHidden().frame(width: 122)
                             Button("Revoke", role: .destructive) { remote.access.revoke(browser.id) }
                                 .accessibilityLabel("Revoke \(browser.label)")
                         }
                     }
                     if !remote.access.viewers.isEmpty {
-                        Button("Revoke All", role: .destructive) { remote.access = RemoteAccess() }
+                        Button("Revoke All", role: .destructive) { remote.access.revokeAll() }
                     }
                 } header: {
                     Text("Browsers")
                 } footer: {
                     Text("Up to eight tabs. Pair again after a reload, 15 minutes of inactivity or 12 hours.")
+                }
+            }
+            if !remote.history.isEmpty {
+                Section("Remote activity") {
+                    DisclosureGroup("Recent actions on this Mac") {
+                        ForEach(remote.history) { event in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(event.browser).fontWeight(.medium)
+                                    Text(event.action)
+                                    Spacer()
+                                    Text(event.date, style: .time).foregroundStyle(.secondary)
+                                }
+                                Text(event.result).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        Button("Clear History") { remote.clearHistory() }
+                    }
                 }
             }
         }
@@ -101,16 +130,7 @@ struct RemoteSettings: View {
     private func pairing(_ remote: RemoteViewer) -> some View {
         Section("Pair a browser") {
             if let browser = remote.access.pending {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Approve \(browser.label) only if the numbers match on both screens.")
-                    HStack {
-                        Text(browser.match).font(.title.monospacedDigit()).tracking(3)
-                        Spacer()
-                        Button("Deny", role: .destructive) { remote.access.revoke(browser.id) }
-                        Button("Approve") { remote.access.approve(browser.id, at: .now) }
-                            .buttonStyle(.borderedProminent)
-                    }
-                }
+                BrowserApproval(browser: browser, remote: remote).id(browser.id)
             } else if let invitation = remote.access.invitation, let origin = remote.origin {
                 HStack(spacing: 16) {
                     let external = origin.url.scheme == "https"
@@ -148,5 +168,35 @@ struct RemoteSettings: View {
         code.message = Data(address.utf8)
         guard let result = code.outputImage else { return nil }
         return CIContext().createCGImage(result, from: result.extent)
+    }
+}
+
+private struct BrowserApproval: View {
+    let browser: RemoteAccess.Browser
+    let remote: RemoteViewer
+    @State private var role = RemoteAccess.Role.viewer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Approve \(browser.label) only if the numbers match on both screens.")
+            Picker("Access", selection: $role) {
+                ForEach(RemoteAccess.Role.allCases, id: \.self) { role in
+                    Text(role.rawValue).tag(role)
+                }
+            }.pickerStyle(.segmented)
+            Text(
+                role == .viewer
+                    ? "Viewers can check progress and speeds."
+                    : "Controllers can pause transfers, resume remote pauses and switch speed limits."
+            )
+            .font(.caption).foregroundStyle(.secondary)
+            HStack {
+                Text(browser.match).font(.title.monospacedDigit()).tracking(3)
+                Spacer()
+                Button("Deny", role: .destructive) { remote.access.revoke(browser.id) }
+                Button("Approve") { remote.access.approve(browser.id, role: role, at: .now) }
+                    .buttonStyle(.borderedProminent)
+            }
+        }
     }
 }

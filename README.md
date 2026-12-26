@@ -19,15 +19,19 @@ A native BitTorrent client for macOS. Preview files, choose what to download and
 
 Open a torrent file or paste a magnet link. Choose the files, destination and category before starting the transfer. Magnet previews contact peers. All screenshots use synthetic data.
 
-## Remote viewer
+## Remote access
 
-Open **Settings → Remote** and enable the read-only viewer. Choose **Pair Browser**, enter the code in the browser and approve the matching number on the Mac. Check speeds, progress, remaining time and pause reasons. Transfer names are hidden until you share them.
+Open **Settings → Remote**, enable remote access and choose **Pair Browser**. Enter the code in the browser and compare the four digits on both screens. The Mac approves each tab as a **Viewer** by default. Choose **Controller** to allow changes.
 
-The viewer starts off. Try it locally, forward it through SSH, or use a private HTTPS proxy for phone pairing by QR code. [Set up access and revoke browsers](docs/remote-viewer.md).
+- Viewers can check speeds, progress, remaining time and pause reasons. Transfer names start hidden for both roles.
+- Controllers can pause and resume individual transfers or groups, and switch between regular and alternative speed limits. **Resume All** only restarts transfers paused remotely during the current run. Local stops stay stopped.
+- Change a role, revoke access or review the last 50 remote actions in Settings. Network confirmation, storage safeguards and schedules stay on the Mac.
+
+Remote access starts off. Try it locally, use an SSH tunnel on another computer, or pair a phone over a trusted private HTTPS proxy. [Connection guide and permission details](docs/remote-viewer.md).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/remote-viewer-dark.png">
-  <img src="docs/screenshots/remote-viewer-light.png" width="480" alt="Read-only browser dashboard with four sample transfers, speeds and estimated time">
+  <img src="docs/screenshots/remote-viewer-light.png" width="480" alt="Controller dashboard with group actions, a speed switch and three sample transfers">
 </picture>
 
 ## Network interface controls
