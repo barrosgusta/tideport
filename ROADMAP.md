@@ -4,6 +4,7 @@
 
 | Release | What you can try |
 | --- | --- |
+| [v0.8.0-beta.5](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.5) | Wider Live Activity with larger text, a combined count and a fix for disappearing Resume controls |
 | [v0.8.0-beta.4](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.4) | Independent Live Activities, native sailboat commands, progress bars, transfer selection and brief stall recovery |
 | [v0.8.0-beta.3](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.3) | Pause and resume from Live Activities, permission updates, VoiceOver labels and final download status |
 | [v0.8.0-beta.2](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.2) | Native Live Activities, category labels and fixes for window focus and compact rows |
