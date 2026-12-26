@@ -4,6 +4,7 @@
 
 | Release | What you can try |
 | --- | --- |
+| [v0.9.0-beta.2](https://github.com/barrosgusta/tideport/releases/tag/v0.9.0-beta.2) | Mac-approved Controller role, individual and bulk pause and resume, speed presets and local action history |
 | [v0.9.0-beta.1](https://github.com/barrosgusta/tideport/releases/tag/v0.9.0-beta.1) | Read-only browser dashboard, one-time pairing, Mac approval and access revocation |
 | [v0.8.0-beta.5](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.5) | Wider Live Activity with larger text, a combined count and a fix for disappearing Resume controls |
 | [v0.8.0-beta.4](https://github.com/barrosgusta/tideport/releases/tag/v0.8.0-beta.4) | Independent Live Activities, native sailboat commands, progress bars, transfer selection and brief stall recovery |
@@ -23,7 +24,7 @@ Every new pairing defaults to Viewer. The Mac decides which commands a Controlle
 | Milestone | Scope |
 | --- | --- |
 | 0.9.0-beta.1 · Shipped | [Read-only viewer](docs/remote-viewer.md), loopback and private HTTPS connectivity, QR or code pairing, approval on the Mac, hidden titles and per-browser revocation |
-| 0.9.0-beta.2 · In review | [Viewer and Controller roles](docs/remote-viewer.md#roles-and-controls), individual and bulk pause and resume, alternative speed limits, safeguard messages and local action history |
+| 0.9.0-beta.2 · Shipped | [Viewer and Controller roles](docs/remote-viewer.md#roles-and-controls), individual and bulk pause and resume, alternative speed limits, safeguard messages and local action history |
 | 0.9.0-beta.3 · Proposed | Remote imports with previews, duplicate and free-space checks, and destinations approved on the Mac |
 | 0.9.0-beta.4 · Proposed | Sleep and reconnect behavior, VPN coexistence, session and permission review, physical device testing and large libraries |
 
