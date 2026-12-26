@@ -18,12 +18,12 @@
 
 ## 0.9 · Remote access
 
-Start with read-only access. Keep transfer and storage decisions on the Mac. Remote access must never override a manual stop, VPN hold, schedule or storage safeguard.
+Every new pairing defaults to Viewer. The Mac decides which commands a Controller can use. Remote access must never override a manual stop, VPN hold, schedule or storage safeguard.
 
 | Milestone | Scope |
 | --- | --- |
 | 0.9.0-beta.1 · Shipped | [Read-only viewer](docs/remote-viewer.md), loopback and private HTTPS connectivity, QR or code pairing, approval on the Mac, hidden titles and per-browser revocation |
-| 0.9.0-beta.2 · Proposed | Separate Viewer and Controller permissions, pause and resume, alternative speed limits and clear reasons when an action is blocked |
+| 0.9.0-beta.2 · In review | [Viewer and Controller roles](docs/remote-viewer.md#roles-and-controls), individual and bulk pause and resume, alternative speed limits, safeguard messages and local action history |
 | 0.9.0-beta.3 · Proposed | Remote imports with previews, duplicate and free-space checks, and destinations approved on the Mac |
 | 0.9.0-beta.4 · Proposed | Sleep and reconnect behavior, VPN coexistence, session and permission review, physical device testing and large libraries |
 

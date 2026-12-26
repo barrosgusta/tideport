@@ -179,3 +179,98 @@ private func fetchViewer(_ port: UInt16, _ route: String, headers: String = "") 
     let reopened = try await waitForViewer(second)
     #expect(reopened == port && second.failure == nil)
 }
+
+@Test @MainActor func remoteControlsRequireExplicitRoleAndOneUseBrowserButtons() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Library(profile: root, localOnly: true)
+    await library.connect()
+    let remote = library.remote
+    remote.start(library, port: 0)
+    defer { remote.stop() }
+    let port = try await waitForViewer(remote)
+    func pair(_ role: RemoteAccess.Role) throws -> RemoteAccess.Browser {
+        remote.access.invite(at: .now)
+        let code = try #require(remote.access.invitation?.code)
+        let request = remote.access.request(code: code, label: "Test phone", at: .now)
+        let item = try #require(request)
+        remote.access.approve(item.id, role: role, at: .now)
+        return item
+    }
+    let phone = try pair(.viewer)
+    let other = try pair(.controller)
+    func request(_ browser: RemoteAccess.Browser, action: String? = nil) async throws -> String {
+        let header = "Authorization: Bearer \(browser.key)\r\n"
+        if let action {
+            return try await fetchViewer(
+                port, "POST /control", headers: header + "X-Tideport-Action: \(action)\r\n")
+        }
+        return try await fetchViewer(port, "POST /status", headers: header)
+    }
+    func token() async throws -> String {
+        let result = try await request(phone)
+        let body = try #require(result.components(separatedBy: "\r\n\r\n").last)
+        let value = try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any]
+        return try #require((value?["limits"] as? [String: Any])?["token"] as? String)
+    }
+    let view = try await request(phone)
+    #expect(!view.contains("token"))
+    #expect(try await request(phone, action: "limits").hasPrefix("HTTP/1.1 403"))
+    remote.access.setRole(.controller, for: phone.id, at: .now)
+    let first = try await token()
+    #expect(try await request(other, action: first).hasPrefix("HTTP/1.1 409"))
+    #expect(try await request(phone, action: first).hasPrefix("HTTP/1.1 200"))
+    #expect(try await request(phone, action: first).hasPrefix("HTTP/1.1 409"))
+    #expect(library.alternate && remote.history.count == 1)
+    #expect(remote.history.first?.browser == "Test phone")
+    let second = try await token()
+    remote.access.setRole(.viewer, for: phone.id, at: .now)
+    #expect(try await request(phone, action: second).hasPrefix("HTTP/1.1 403"))
+    remote.access.setRole(.controller, for: phone.id, at: .now)
+    #expect(try await request(phone, action: second).hasPrefix("HTTP/1.1 409"))
+    let third = try await token()
+    remote.access.revokeAll()
+    #expect(try await request(phone, action: third).hasPrefix("HTTP/1.1 403"))
+    #expect(library.alternate && remote.history.count == 1)
+    remote.clearHistory()
+    #expect(remote.history.isEmpty)
+    await library.shutdown()
+}
+
+@Test @MainActor func remoteButtonsCoverEntireLibraryWithoutDisclosingIdentifiers() throws {
+    let library = try sampleLibrary(extraDownloads: 120)
+    for index in library.torrents.indices {
+        library.torrents[index].remoteTarget = RemoteTarget(id: library.torrents[index].id, paused: false)
+    }
+    let controls = RemoteCommands()
+    let data = RemoteSnapshot(library, showNames: false, controls: controls)
+    #expect(data.rows.count == 100 && data.pauseAll?.count == 124)
+    #expect(data.resumeAll == nil)
+    let json = String(decoding: try JSONEncoder().encode(data), as: UTF8.self)
+    #expect(!json.contains(library.torrents[0].id) && !json.contains("Fedora"))
+    let token = try #require(data.pauseAll?.token)
+    #expect(controls.take(token, at: .now + .seconds(31)) == nil)
+    library.network = .confirm("lo0")
+    let blocked = RemoteSnapshot(library, showNames: true, controls: controls)
+    #expect(blocked.pauseAll == nil && blocked.limits == nil && blocked.rows.allSatisfy { $0.button == nil })
+}
+
+@Test @MainActor func remoteButtonFollowsTransferAcrossReorderingAndExpiresWithGrant() throws {
+    let library = try sampleLibrary()
+    for index in library.torrents.indices {
+        let id = library.torrents[index].id
+        library.torrents[index].remoteTarget = RemoteTarget(id: id, paused: false)
+    }
+    let expected = try #require(library.torrents.first?.remoteTarget)
+    let controls = RemoteCommands()
+    let data = RemoteSnapshot(library, showNames: false, controls: controls)
+    let token = try #require(data.rows[0].button?.token)
+    library.torrents.swapAt(0, 1)
+    let reordered = RemoteSnapshot(library, showNames: true, controls: controls)
+    #expect(reordered.rows[1].button?.token == token)
+    #expect(controls.take(token, at: .now)?.action == .pause([expected]))
+    let fresh = RemoteSnapshot(library, showNames: true, controls: controls)
+    let bulk = try #require(fresh.pauseAll?.token)
+    controls.invalidate()
+    #expect(controls.take(bulk, at: .now) == nil)
+}

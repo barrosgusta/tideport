@@ -61,3 +61,23 @@ progress::-webkit-progress-bar { background: var(--line); border-radius: 6px }
 progress::-webkit-progress-value { background: var(--tint); border-radius: 6px }
 progress::-moz-progress-bar { background: var(--tint); border-radius: 6px }
 footer { text-align: center; margin: 16px 0 }
+#controls { margin-top: 14px }
+.bulk { display: flex; gap: 10px }
+.bulk button { flex: 1; color: var(--blue) }
+#controls button, .action, dialog button { min-height: 44px; font-size: .9rem }
+button:disabled { cursor: default }
+#speed { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; width: 100% }
+#speed::after { content: ""; width: 36px; height: 22px; border-radius: 99px; background: radial-gradient(circle 8px at 11px,white 95%,transparent) #858890 }
+#speed[aria-checked="true"]::after { background: radial-gradient(circle 8px at 25px,white 95%,transparent) #058450 }
+article { display: flex; align-items: center; gap: 14px }
+.details { flex: 1; min-width: 0 }
+.action { color: var(--blue); background: var(--bg); min-width: 80px }
+#feedback:not(:empty) { margin: 14px 2px 0; font-size: .9rem }
+dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 20px; width: min(90%, 23rem); padding: 22px }
+dialog::backdrop { background: #0007 }
+h2 { margin: 0; font-size: 1.25rem }
+#apply { background: #0064ce; border-color: transparent; color: white }
+@media (max-width: 385px) {
+  .action { min-width: 68px; padding-inline: 7px }
+  article { gap: 9px }
+}

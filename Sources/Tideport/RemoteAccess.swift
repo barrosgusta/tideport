@@ -9,7 +9,13 @@ struct RemoteAccess {
         let expires: Instant
         var attempts = 5
     }
+    enum Role: String, CaseIterable {
+        case viewer = "Viewer"
+        case controller = "Controller"
+    }
     struct Browser: Identifiable {
+        var controls: RemoteCommands?
+        var role: Role { controls == nil ? .viewer : .controller }
         let id = UUID()
         let label: String
         let match = String(Int.random(in: 1000...9999))
@@ -27,7 +33,9 @@ struct RemoteAccess {
         if let invitation, now >= invitation.expires { self.invitation = nil }
         if let pending, now - pending.created >= .seconds(90) { self.pending = nil }
         viewers.removeAll {
-            now - $0.lastSeen >= .seconds(900) || now - $0.created >= .seconds(43_200)
+            let expired = now - $0.lastSeen >= .seconds(900) || now - $0.created >= .seconds(43_200)
+            if expired { $0.controls?.invalidate() }
+            return expired
         }
     }
 
@@ -58,21 +66,37 @@ struct RemoteAccess {
         return browser
     }
 
-    mutating func approve(_ id: UUID, at now: Instant) {
+    mutating func approve(_ id: UUID, role: Role = .viewer, at now: Instant) {
         expire(at: now)
         guard var browser = pending, browser.id == id else { return }
         pending = nil
         browser.lastSeen = now
+        if role == .controller { browser.controls = RemoteCommands() }
         viewers.append(browser)
     }
 
+    mutating func setRole(_ role: Role, for id: UUID, at now: Instant) {
+        expire(at: now)
+        guard let index = viewers.firstIndex(where: { $0.id == id }), viewers[index].role != role else {
+            return
+        }
+        viewers[index].controls?.invalidate()
+        viewers[index].controls = role == .controller ? RemoteCommands() : nil
+    }
+
+    mutating func revokeAll() {
+        for browser in viewers { browser.controls?.invalidate() }
+        self = RemoteAccess()
+    }
+
     mutating func revoke(_ id: UUID) {
+        viewers.first { $0.id == id }?.controls?.invalidate()
         if pending?.id == id { pending = nil }
         viewers.removeAll { $0.id == id }
     }
 
     enum Permission: Equatable {
-        case denied, waiting, viewer
+        case denied, waiting, viewer, controller
     }
 
     mutating func permission(_ key: String, at now: Instant) -> Permission {
@@ -80,6 +104,6 @@ struct RemoteAccess {
         if pending?.key == key { return .waiting }
         guard let index = viewers.firstIndex(where: { $0.key == key }) else { return .denied }
         viewers[index].lastSeen = now
-        return .viewer
+        return viewers[index].role == .controller ? .controller : .viewer
     }
 }

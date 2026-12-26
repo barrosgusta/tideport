@@ -427,6 +427,7 @@ package actor Engine {
                 let forced: Bool
                 if case .force(let value) = action { forced = value } else { forced = false }
                 item.automaticHold = reasonToPause(item, complete: state.rows[id]?.complete == true)
+                state.remoteTargets[id] = nil
                 item.manuallyStopped = false
                 item.forced = forced
                 if item.automaticHold != nil { try run(.stop) } else { try run(forced ? .force : .start) }
@@ -434,6 +435,7 @@ package actor Engine {
             case .stop:
                 try run(.stop)
                 item.automaticHold = nil
+                state.remoteTargets[id] = nil
                 item.manuallyStopped = true
                 item.forced = false
             case .top: try run(.top)

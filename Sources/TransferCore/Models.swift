@@ -19,6 +19,7 @@ package struct Torrent: Decodable, Identifiable, Equatable {
     package let seedingTimeLimit, inactiveSeedingTimeLimit: Int?
     package let shareLimitsMode, shareLimitAction: String?
 
+    package var remoteTarget: RemoteTarget?
     package var origin: ImportSource?
     package var originLocation: String?
     package var lastActive: Int64?
