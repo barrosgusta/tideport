@@ -14,7 +14,8 @@ cp Tests/TideportTests/SampleLibrary.swift Packaging/DownloadCard.swift "$work/S
 args=(--package-path "$work" -Xswiftc -DDOCUMENTATION_APP -Xswiftc -warnings-as-errors)
 swift build "${args[@]}" --product Tideport
 app="$work/Tideport Samples.app"
-mkdir -p "$app/Contents/MacOS"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+cp -R Sources/Tideport/RemoteWeb "$app/Contents/Resources/"
 cp "$(swift build "${args[@]}" --show-bin-path)/Tideport" "$app/Contents/MacOS/"
 plutil -create xml1 "$app/Contents/Info.plist"
 plutil -insert CFBundleIdentifier -string io.github.barrosgusta.Tideport.Samples "$app/Contents/Info.plist"
@@ -44,7 +45,7 @@ while kill -0 "$launcher" 2>/dev/null; do
 done
 wait "$launcher"
 if [[ -e "$out/error.txt" ]]; then cat "$out/error.txt" >&2; exit 1; fi
-for image in "$out"/{transfers,transfers-narrow,automation,menu-bar,live-activity,connection}-{light,dark}.png; do
+for image in "$out"/{transfers,transfers-narrow,automation,menu-bar,live-activity,connection,remote-viewer}-{light,dark}.png; do
     test -s "$image"
 done
 review=$(mktemp -d "$PWD/build/screenshots.XXXXXXXX")

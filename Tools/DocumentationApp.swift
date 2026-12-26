@@ -3,6 +3,7 @@
 import AppKit
 import SwiftUI
 import TransferCore
+import WebKit
 
 private final class SamplePanel: NSWindow {
     override var canBecomeKey: Bool { true }
@@ -161,7 +162,7 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
         library.network = .unavailable("utun4")
         library.version = "2.1.3"
         window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 620, height: 570),
+            contentRect: NSRect(x: 0, y: 0, width: 720, height: 570),
             styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isRestorable = false
@@ -175,6 +176,43 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
         window.center()
         window.makeKeyAndOrderFront(nil)
         try await Task.sleep(for: .milliseconds(400))
-        try await pair("connection", width: 620, height: 664)
+        try await pair("connection", width: 720, height: 664)
+
+        // Render the bundled dashboard in a disposable WebKit view with no network or pairing keys.
+        library.network = .automatic
+        library.torrents = Array(library.torrents.prefix(4))
+        let sample = try JSONEncoder().encode(RemoteSnapshot(library, showNames: true))
+        func asset(_ name: String) throws -> String {
+            guard let url = Bundle.main.url(forResource: name, withExtension: nil, subdirectory: "RemoteWeb")
+            else { throw EngineFailure.rejected("Missing viewer resource.") }
+            return try String(contentsOf: url, encoding: .utf8)
+        }
+        let html = try asset("index.html")
+            .replacingOccurrences(
+                of: #"<link rel="stylesheet" href="/viewer.css">"#,
+                with: "<style>\(try asset("viewer.css"))</style>"
+            )
+            .replacingOccurrences(of: #"<script defer src="/viewer.js"></script>"#, with: "")
+        var config = WebPage.Configuration()
+        config.websiteDataStore = .nonPersistent()
+        let page = WebPage(configuration: config)
+        window.toolbar = nil
+        window.title = "Remote Viewer"
+        let browser = NSHostingController(rootView: WebView(page))
+        browser.sizingOptions = []
+        window.contentViewController = browser
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        for try await _ in page.load(html: html) {}
+        let script =
+            try asset("viewer.js") + """
+                \nbyId("pair").hidden = true;
+                byId("leave").hidden = false;
+                render(JSON.parse(sample));
+                byId("updated").textContent = "Updated 9:41 AM";
+                """
+        _ = try await page.callJavaScript(
+            script, arguments: ["sample": String(decoding: sample, as: UTF8.self)])
+        try await pair("remote-viewer", width: 440, height: 720)
     }
 }

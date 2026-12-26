@@ -19,6 +19,17 @@ A native BitTorrent client for macOS. Preview files, choose what to download and
 
 Open a torrent file or paste a magnet link. Choose the files, destination and category before starting the transfer. Magnet previews contact peers. All screenshots use synthetic data.
 
+## Remote viewer
+
+Open **Settings → Remote** and enable the read-only viewer. Choose **Pair Browser**, enter the code in the browser and approve the matching number on the Mac. Check speeds, progress, remaining time and pause reasons. Transfer names are hidden until you share them.
+
+The viewer starts off. Try it locally, forward it through SSH, or use a private HTTPS proxy for phone pairing by QR code. [Set up access and revoke browsers](docs/remote-viewer.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/remote-viewer-dark.png">
+  <img src="docs/screenshots/remote-viewer-light.png" width="480" alt="Read-only browser dashboard with four sample transfers, speeds and estimated time">
+</picture>
+
 ## Network interface controls
 
 Open **Settings → Connection** and choose a network interface, then click **Apply**. **Any interface** is the default, including for existing libraries. To use a VPN, connect it first and identify its interface in your VPN app or macOS network settings. Several services can create tunnels with names like `utun4`.
@@ -60,6 +71,8 @@ The first successful scan after subscription, an automatic RSS rule change or re
 ## macOS integration
 
 ### Live Activities
+
+If an upgrade still shows the narrow card, macOS may have kept the previous widget running. Save your work and sign out of macOS and back in when convenient. Quitting Tideport alone can leave the widget process running.
 
 On macOS 27.3 or later, enable Live Activities during setup or turn on **Settings → macOS → Show downloads as a Live Activity**. Expand the indicator in the menu bar to see download progress, speed and time remaining.
 

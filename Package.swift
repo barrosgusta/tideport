@@ -33,7 +33,8 @@ let package = Package(
                 ]),
             ]),
         .target(name: "TransferCore", dependencies: ["TorrentBridge"]),
-        .executableTarget(name: "Tideport", dependencies: ["TransferCore"]),
+        .executableTarget(
+            name: "Tideport", dependencies: ["TransferCore"], resources: [.copy("RemoteWeb")]),
         .testTarget(name: "TransferCoreTests", dependencies: ["TransferCore"]),
         .testTarget(name: "TideportTests", dependencies: ["Tideport", "TransferCore"]),
     ],
