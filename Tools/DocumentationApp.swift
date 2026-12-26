@@ -135,8 +135,25 @@ final class DocumentationApp: NSObject, NSApplicationDelegate {
                     name: "OpenStreetMap Brazil", percent: 42, detail: "Paused",
                     paused: true, token: UUID().uuidString),
             ], count: 5, percent: 61, privateMode: false)
+        // Measure the unconstrained card first so the preview can't mask a content-dependent width.
+        let card = DownloadCard(state: downloads, stale: false)
+        let size = NSHostingController(rootView: card).view.fittingSize
+        let single = DownloadActivityState(
+            rows: [.init(name: "Download 1", percent: 8, detail: "Waiting for data")],
+            count: 1, percent: 8, privateMode: true)
+        let compactSize = NSHostingController(rootView: DownloadCard(state: single, stale: false))
+            .view.fittingSize
+        guard size.width == DownloadCard.preferredWidth, compactSize.width == size.width,
+            compactSize.height < size.height
+        else {
+            throw EngineFailure.rejected("Unexpected Live Activity sizes: \(compactSize) and \(size).")
+        }
+        // Mirror the scale observed in the macOS 27.3 menu bar in the sample window.
+        let scale: CGFloat = 0.8
         try await capturePanel(
-            "live-activity", width: 300, content: DownloadCard(state: downloads, stale: false))
+            "live-activity", width: size.width * scale,
+            content: card.frame(width: size.width, height: size.height)
+                .scaleEffect(scale).frame(height: ceil(size.height * scale)))
 
         preferences.networkInterface = "utun4"
         preferences.listenPort = 52100

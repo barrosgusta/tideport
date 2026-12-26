@@ -79,6 +79,7 @@ struct DownloadSnapshot: Equatable {
     }
     @ObservationIgnored private var targets = [String: Target]()
     @ObservationIgnored private var pending = Set<String>()
+    @ObservationIgnored private var awaitingStop = Set<String>()
 
     func setAuthorization(_ allowed: Bool) {
         authorized = allowed
@@ -92,6 +93,7 @@ struct DownloadSnapshot: Equatable {
         deadlines.removeAll()
         if !retained.isEmpty { retained.removeAll() }
         targets.removeAll()
+        awaitingStop.removeAll()
         if !paused.isEmpty { paused.removeAll() }
     }
 
@@ -139,7 +141,11 @@ struct DownloadSnapshot: Equatable {
             state.rows[index].token = token
         }
         targets = next
-        let remaining = paused.intersection(snapshot.resumable.union(pending))
+        // A queued speed update can arrive after perform returns. Keep a card pause
+        // through that update until we see the stopped row, or the transfer leaves.
+        awaitingStop.formIntersection(snapshot.ids)
+        awaitingStop.subtract(snapshot.resumable)
+        let remaining = paused.intersection(snapshot.resumable.union(awaitingStop))
         if paused != remaining { paused = remaining }
         return state
     }
@@ -152,22 +158,28 @@ struct DownloadSnapshot: Equatable {
             !library.storage.waitingForDrive(row.id),
             target.resume
                 ? row.stopped && paused.contains(row.id)
-                : DownloadSnapshot.canPause(row, retained: retained)
+                : !paused.contains(row.id) && DownloadSnapshot.canPause(row, retained: retained)
         else { throw CancellationError() }
 
         // Never invert a command on a delayed or duplicate tap.
         pending.insert(row.id)
         defer { pending.remove(row.id) }
+        // A concurrent refresh can observe the stop before the engine call returns.
+        if !target.resume {
+            awaitingStop.insert(row.id)
+            paused.insert(row.id)
+        }
         do {
             try await library.engine.perform(target.resume ? .start : .stop, ids: [row.id])
         } catch {
+            if !target.resume {
+                awaitingStop.remove(row.id)
+                paused.remove(row.id)
+            }
             library.errorMessage = error.localizedDescription
             throw error
         }
-        if authorized && targets[token] == target {
-            targets[token] = nil
-            if !target.resume { paused.insert(row.id) }
-        }
+        if authorized && targets[token] == target { targets[token] = nil }
         // Keep a paused row eligible until the engine publishes its new state.
         // Clearing it earlier makes SwiftUI dismiss a one-download activity
         // while the peer connection is being re-established.

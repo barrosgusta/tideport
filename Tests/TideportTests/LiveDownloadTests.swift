@@ -20,6 +20,18 @@ import TransferCore
     }
 }
 
+@Test @MainActor func activityHeaderCountsVisibleRowsWithoutChangingOverallSummary() throws {
+    for (extra, header) in [(0, "1 download"), (1, "2 downloads"), (4, "2 of 5 downloads")] {
+        let library = try sampleLibrary(extraDownloads: extra)
+        for hideNames in [true, false] {
+            let snapshot = try #require(DownloadSnapshot(library: library, hideNames: hideNames))
+            let state = snapshot.state
+            #expect(state.cardTitle == header)
+            #expect(state.summary == "\(state.title), \(state.percent) percent")
+        }
+    }
+}
+
 @Test @MainActor func activityControlsExpireAndPreservePrivacy() async throws {
     let library = try sampleLibrary()
     let controls = DownloadControls()
@@ -60,6 +72,18 @@ import TransferCore
     library.holds.removeAll()
     library.torrents.removeFirst()
     await #expect(throws: CancellationError.self) { try await controls.perform(token, library: library) }
+}
+
+@Test @MainActor func failedActivityPauseDoesNotClaimAManualStop() async throws {
+    // Sample data has no running engine, so the pause request must fail.
+    let library = try sampleLibrary()
+    let controls = DownloadControls()
+    controls.setAuthorization(true)
+    let sample = try #require(DownloadSnapshot(library: library, hideNames: false))
+    let token = try #require(controls.bind(sample).rows.first?.token)
+    await #expect(throws: EngineFailure.self) { try await controls.perform(token, library: library) }
+    #expect(controls.paused.isEmpty)
+    #expect(controls.bind(sample).rows.first?.token == token)
 }
 
 @Test @MainActor func activityOnlyReportsConfirmedCompletions() throws {
@@ -103,6 +127,9 @@ import TransferCore
     try await controls.perform(pause, library: library)
     #expect(library.torrents.filter(\.stopped).count == 2)
     await #expect(throws: CancellationError.self) { try await controls.perform(pause, library: library) }
+    // A queued refresh can still report the old speed after the pause command returns.
+    _ = controls.bind(initial)
+    #expect(controls.paused == [receiving.id])
     let paused = try #require(DownloadSnapshot(library: library, hideNames: true, paused: controls.paused))
     #expect(paused.ids == [receiving.id])
     let row = try #require(controls.bind(paused).rows.first)

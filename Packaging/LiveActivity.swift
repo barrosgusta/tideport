@@ -22,7 +22,7 @@ import WidgetKit
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 6) {
-                        DownloadRows(state: state, stale: context.isStale)
+                        DownloadRows(state: state, stale: context.isStale, isCard: false)
                     }.font(.callout)
                 }
             } compactLeading: {
