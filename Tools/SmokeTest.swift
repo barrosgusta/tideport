@@ -2,9 +2,14 @@
 import AppKit
 import Foundation
 
-// Start only the supplied bundle. Don't change defaults, launch services, or another session.
+// Run a disposable development bundle with a temporary home.
 func run() throws {
-    let executable = URL(fileURLWithPath: CommandLine.arguments[1]).appending(path: "Contents/MacOS/Tideport")
+    let bundle = URL(fileURLWithPath: CommandLine.arguments[1])
+    guard Bundle(url: bundle)?.bundleIdentifier == "io.github.barrosgusta.Tideport.Dev" else {
+        print("Smoke tests require a development bundle.")
+        throw CocoaError(.executableRuntimeMismatch)
+    }
+    let executable = bundle.appending(path: "Contents/MacOS/Tideport")
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -37,7 +42,7 @@ func run() throws {
     try log.close()
     let loaded = try String(contentsOf: output, encoding: .utf8)
     for name in ["libtorrent-rasterbar.", "libcrypto.", "libssl."] {
-        guard loaded.contains("Tideport.app/Contents/Frameworks/" + name) else {
+        guard loaded.contains(bundle.lastPathComponent + "/Contents/Frameworks/" + name) else {
             print(loaded.split(separator: "\n").filter { $0.contains(name) })
             throw CocoaError(.fileNoSuchFile)
         }

@@ -152,7 +152,7 @@ package struct Preferences: Codable, Equatable {
     package var maxActiveDownloads, maxActiveUploads, maxActiveTorrents: Int
 
     static var defaults: Self {
-        let path = URL.downloadsDirectory.appending(path: "Tideport").path
+        let path = LibraryPaths.current.downloads.path
         return Self(
             tempPath: path + "/Incomplete", tempPathEnabled: false, savePath: path,
             addStoppedEnabled: false, addToTopOfQueue: false, preallocateAll: false,

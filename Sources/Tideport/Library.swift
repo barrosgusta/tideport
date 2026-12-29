@@ -75,8 +75,7 @@ final class Library {
     @ObservationIgnored private var watcher: Task<Void, Never>?
     var categoryPaths = [String: String]()
     private let profile: URL
-    init(profile: URL = URL.applicationSupportDirectory.appending(path: "Tideport"), localOnly: Bool = false)
-    {
+    init(profile: URL = LibraryPaths.current.profile, localOnly: Bool = false) {
         self.profile = profile
         desktop = DesktopIntegration(enabled: !localOnly)
         storage = Storage(profile: profile)
