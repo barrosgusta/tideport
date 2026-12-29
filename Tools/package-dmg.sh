@@ -4,6 +4,13 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 app=$1
 "$root/Tools/verify-build.sh" "$app"
+if [[ ! -d "$app/Contents/PlugIns/TideportActivity.appex" ]]; then
+    if [[ "${3:-}" != --verify-only ]]; then
+        echo "Release packaging needs the Live Activity extension. Use Xcode 27.3 or newer." >&2
+        exit 1
+    fi
+    echo "Testing the earlier SDK fallback without an extension. No distributable will be retained."
+fi
 command -v dmgbuild >/dev/null || { echo "Install dmgbuild as described in RELEASING.md." >&2; exit 1; }
 mkdir -p "$2"
 out=$(cd "$2" && pwd -P)
@@ -31,6 +38,10 @@ sign=(codesign -s "${SIGN_IDENTITY:--}" -i io.github.barrosgusta.Tideport.dmg)
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then sign+=(--timestamp); fi
 "${sign[@]}" "$work/$name"
 "$root/Tools/verify-dmg.sh" "$work/$name" "$app"
-(cd "$work" && shasum -a 256 "$name" > "$name.sha256")
+(cd "$work" && shasum -a 256 "$name" > "$name.sha256" && shasum -a 256 -c "$name.sha256")
+if [[ "${3:-}" == --verify-only ]]; then
+    echo "Verified temporary installer $name"
+    exit 0
+fi
 mv "$work/$name" "$work/$name.sha256" "$out/"
 echo "Verified $out/$name"

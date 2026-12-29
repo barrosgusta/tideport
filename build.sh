@@ -3,23 +3,52 @@
 set -euo pipefail
 trap 'echo "Packaging failed at line $LINENO ($BASH_COMMAND)" >&2' ERR
 cd "$(dirname "$0")"
-out=${1:-build/macos}
+mode=development
+case ${1:-} in
+    --release|--check-release|--check) mode=${1#--}; shift ;;
+    -*) echo "Usage: $0 [--check | --check-release | --release] [output-directory]" >&2; exit 2 ;;
+esac
+[[ $# -le 1 ]] || { echo "Expected at most one output directory" >&2; exit 2; }
+if [[ "$mode" == *release ]]; then
+    out=${1:-build/releases}
+    identity=release
+    name=Tideport
+else
+    out=${1:-build/development}
+    identity=development
+    name="Tideport Dev"
+fi
+python3 Tools/registrations.py
 mkdir -p "$out"
 out=$(cd "$out" && pwd -P)
-app="$out/Tideport.app"
-if [[ -e "$app" || -L "$app" ]]; then
-    echo "Choose a fresh output directory to keep the previous build intact." >&2
+app="$out/$name.app"
+if [[ "$mode" == development && ( -e "$app" || -L "$app" ) ]]; then
+    echo "Choose a fresh directory or archive the existing development app." >&2
     exit 1
 fi
+# Keep the release identity inside one disposable run. Never launch it on the build Mac.
 work=$(mktemp -d "$out/.package.XXXXXX")
-trap 'rm -rf "$work"' EXIT
+cleanup() {
+    local status=$?
+    # Even a direct process launch can register a temporary app. Only unregister our own test path.
+    if [[ "$mode" == check && -d "$work/Tideport Dev.app" ]]; then
+        local lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+        if [[ -x "$lsregister" ]]; then "$lsregister" -u "$work/Tideport Dev.app" || status=1; fi
+    fi
+    rm -rf "$work"
+    if [[ "$mode" != development ]]; then python3 Tools/registrations.py || status=1; fi
+    exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 sdk=$(xcrun --sdk macosx --show-sdk-version)
 target=$(plutil -extract LSMinimumSystemVersion raw Packaging/Info.plist)
 args=(-c release -Xswiftc -warnings-as-errors -Xlinker -platform_version -Xlinker macos
     -Xlinker "$target" -Xlinker "$sdk")
 swift build "${args[@]}"
 bin=$(swift build "${args[@]}" --show-bin-path)
-bundle="$work/Tideport.app"
+bundle="$work/$name.app"
 contents="$bundle/Contents"
 resources="$contents/Resources"
 frameworks="$contents/Frameworks"
@@ -27,6 +56,16 @@ exe="$contents/MacOS/Tideport"
 mkdir -p "$contents/MacOS" "$frameworks" "$resources"
 cp "$bin/Tideport" "$exe"
 cp Packaging/Info.plist "$contents/"
+if [[ "$identity" == development ]]; then
+    info="$contents/Info.plist"
+    plutil -replace CFBundleIdentifier -string io.github.barrosgusta.Tideport.Dev "$info"
+    for key in CFBundleName CFBundleDisplayName; do plutil -replace "$key" -string "Tideport Dev" "$info"; done
+    # Only distributed builds may claim .torrent files or magnet links.
+    plutil -remove CFBundleDocumentTypes "$info"
+    plutil -remove UTImportedTypeDeclarations "$info"
+    plutil -remove CFBundleURLTypes.0 "$info"
+    plutil -replace CFBundleURLTypes.0.CFBundleURLSchemes -json '["tideport-dev-activity"]' "$info"
+fi
 cp -R Sources/Tideport/RemoteWeb "$resources/"
 cp COPYING COPYING.GPLv2 COPYING.GPLv3 AUTHORS Packaging/*-LICENSE.txt "$resources/"
 xcrun actool --output-format human-readable-text --notices --warnings --platform macosx \
@@ -84,6 +123,11 @@ if otool -L "$exe" | grep -F 'ActivityKit.framework/' >/dev/null; then
     mkdir -p "$plugin/Contents/MacOS"
     plutil -insert NSSupportsLiveActivities -bool true "$contents/Info.plist"
     cp Packaging/Activity.plist "$plugin/Contents/Info.plist"
+    host=$(plutil -extract CFBundleIdentifier raw "$contents/Info.plist")
+    plutil -replace CFBundleIdentifier -string "$host.Activity" "$plugin/Contents/Info.plist"
+    if [[ "$identity" == development ]]; then
+        plutil -replace CFBundleDisplayName -string "Tideport Dev" "$plugin/Contents/Info.plist"
+    fi
     for key in CFBundleVersion CFBundleShortVersionString; do
         value=$(plutil -extract "$key" raw "$contents/Info.plist")
         plutil -insert "$key" -string "$value" "$plugin/Contents/Info.plist"
@@ -100,6 +144,28 @@ if otool -L "$exe" | grep -F 'ActivityKit.framework/' >/dev/null; then
     "${sign[@]}" --entitlements Packaging/Activity.entitlements "$plugin"
 fi
 "${sign[@]}" "$bundle"
-Tools/verify-build.sh "$bundle"
-mv "$bundle" "$app"
-echo "Built $app"
+Tools/verify-build.sh "$bundle" "$identity"
+case "$mode" in
+    check)
+        if Tools/verify-build.sh "$bundle" release > "$work/rejection.log" 2>&1; then
+            echo "Development app passed release verification" >&2
+            exit 1
+        fi
+        xcrun swift Tools/SmokeTest.swift "$bundle"
+        xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library -D TIDEPORT_ADHOC \
+            -target arm64-apple-macos27.0 Sources/Tideport/DownloadActivity.swift \
+            Packaging/DownloadCard.swift Tools/RenderActivity.swift -o "$work/render"
+        "$work/render"
+        ;;
+    release|check-release)
+        if [[ "$mode" == check-release ]]; then
+            Tools/package-dmg.sh "$bundle" "$work" --verify-only
+        else
+            Tools/package-dmg.sh "$bundle" "$out"
+        fi
+        ;;
+    development)
+        mv "$bundle" "$app"
+        echo "Built $app"
+        ;;
+esac

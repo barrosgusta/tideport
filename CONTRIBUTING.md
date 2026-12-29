@@ -30,6 +30,21 @@ The Swift package also accepts extracted dependencies at `.deps/boost`, `.deps/l
 
 Running the regular app can use the real library. For verification use the isolated tests and smoke command below. Start with a fresh build output directory.
 
+## Build isolation
+
+Run `./build.sh` to keep one local `build/development/Tideport Dev.app` for interactive work. The script refuses to overwrite it. Quit and archive a previous build before replacing it. Use `./build.sh --check` for disposable tests. Compiling with SwiftPM's release optimization alone does not create a distribution app.
+
+| Setting | Local app | Distribution |
+| --- | --- | --- |
+| App and preferences domain | `io.github.barrosgusta.Tideport.Dev` | `io.github.barrosgusta.Tideport` |
+| Widget | `io.github.barrosgusta.Tideport.Dev.Activity` | `io.github.barrosgusta.Tideport.Activity` |
+| Live Activity scheme | `tideport-dev-activity` | `tideport-activity` |
+| Library under Application Support and default folder under Downloads | `Tideport Dev` | `Tideport` |
+
+Only the release app registers magnet links and torrent files. Unbundled SwiftPM runs also use the development folders. An explicit save path can still point anywhere, so use disposable data. The screenshot app keeps its own sample identity. Login and notification integration remain restricted to the distributed app.
+
+Follow the [macOS isolation guide](https://github.com/barrosgusta/engineering-guidelines/blob/main/platforms/macos.md#isolate-development-builds). The read-only `python3 Tools/registrations.py` check compares extension registrations, host identities and loose release widgets under `build/`. It supplements PlugInKit with a streamed Launch Services diagnostic when available because an old volume path can be absent from current matches. If it reports a conflict, inspect the exact path, eject old installers and archive verified workspace copies. Preserve the installed app and unrelated registrations. These diagnostics run only on the build Mac.
+
 ## Local checks
 
 Stage newly added documentation and images before running the path check. Use Python 3.10+ for the repository scripts.
@@ -40,11 +55,11 @@ python3 Tools/check-screenshots.py
 git diff --cached --check
 swift format lint -r --strict --configuration .swift-format Sources Tests Tools Packaging
 TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings-as-errors
-./build.sh build/check
-xcrun swift Tools/SmokeTest.swift build/check/Tideport.app
+python3 -B -m unittest discover -s Tools
+TIDEPORT_SNAPSHOTS="$PWD/build/screens" ./build.sh --check
 ```
 
-Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders, damaged resume files, drive recovery, storage and battery pauses, schedule boundaries, notification transitions, Dock progress and resizing. Automation tests cover a local HTTP feed, cross-feed duplicates, paused and resumed automation, watched-folder rules, Smart Folders, and completion moves with and without conflicts. The optional smoke test briefly opens the ad hoc app at its welcome screen, inspects loaded libraries, then quits that process.
+Tests use disposable profiles, synthetic data, a loopback tracker, and two local libtorrent sessions. They cover metadata previews, v1/v2/hybrid file selection, byte comparison, relaunch, duplicate handling, category creation, watch folders, damaged resume files, drive recovery, storage and battery pauses, schedule boundaries, notification transitions, Dock progress and resizing. Automation tests cover a local HTTP feed, cross-feed duplicates, paused and resumed automation, watched-folder rules, Smart Folders, and completion moves with and without conflicts. The build check runs the development bundle with a temporary home at the welcome screen, inspects loaded libraries and quits that process. Cleanup unregisters only the temporary app launched by this check and removes the staging directory. The render test hosts the real SwiftUI card offscreen and compares the central progress track at 12% and 87% in light and dark mode. This verifies drawing separately from system presentation.
 
 Network tests use two isolated libtorrent sessions and a simulated interface inventory. They check the loopback listener before and after a disconnect, confirmation after a tunnel name is reused, manual stops, interrupted HTTP requests, RSS, file integrity, relaunch and recovery. They cannot verify a VPN provider or DNS behavior.
 
@@ -56,7 +71,7 @@ For packaging changes also verify the [DMG](RELEASING.md). CI checks local links
 
 ## Native screenshots
 
-On a 2× display, run `Tools/capture-windows.sh` in a graphical session with permission for window capture. Leave the sample window in front. For local bottles on a removable disk, run `TIDEPORT_SAMPLE_APP="$PWD/build/check/Tideport.app" Tools/capture-windows.sh` after the bundle check so the sample app can load its libraries from its own bundle. The tool uses a temporary build, a separate bundle identifier, six synthetic transfers and two sample rules from [SampleLibrary.swift](Tests/TideportTests/SampleLibrary.swift). It starts no live transfers. The remote viewer capture loads the bundled HTML, CSS and JavaScript in a temporary WebKit window with a synthetic snapshot. It opens no listener and issues no credentials. Output goes to a new folder under `build/`.
+On a 2× display, run `Tools/capture-windows.sh` in a graphical session with permission for window capture. Leave the sample window in front. For local bottles on a removable disk, run `TIDEPORT_SAMPLE_APP="$PWD/build/development/Tideport Dev.app" Tools/capture-windows.sh` after `./build.sh` so the sample app can load its libraries from its own bundle. The tool uses a temporary build, a separate bundle identifier, six synthetic transfers and two sample rules from [SampleLibrary.swift](Tests/TideportTests/SampleLibrary.swift). It starts no live transfers. The remote viewer capture loads the bundled HTML, CSS and JavaScript in a temporary WebKit window with a synthetic snapshot. It opens no listener and issues no credentials. Output goes to a new folder under `build/`.
 
 | View | Size in points | Selection |
 | --- | --- | --- |
@@ -69,4 +84,4 @@ On a 2× display, run `Tools/capture-windows.sh` in a graphical session with per
 
 The tool captures the active window with `screencapture -l` in English, light and dark modes. Follow the [native window guide](https://github.com/barrosgusta/engineering-guidelines/blob/main/screenshots.md) for manual captures. Inspect both appearances at README size, including the title bar, controls, rounded corners, transparency and full shadow. Check for personal data. Copy only reviewed original PNGs into [docs/screenshots](docs/screenshots) using `<view>-light.png` and `<view>-dark.png`. Offscreen test images stay in `build/screens`.
 
-Check resizing at minimum and normal widths, keyboard navigation, accessibility labels, and empty and error states when relevant. Refresh the [social preview](docs/social-preview.png) with `xcrun swift Tools/SocialPreview.swift build/check/Tideport.app build/check/social-preview.png`. Review it before copying the result and updating the repository’s social preview.
+Check resizing at minimum and normal widths, keyboard navigation, accessibility labels, and empty and error states when relevant. Refresh the [social preview](docs/social-preview.png) with `xcrun swift Tools/SocialPreview.swift "build/development/Tideport Dev.app" build/development/social-preview.png`. Review it before copying the result and updating the repository’s social preview.

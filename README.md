@@ -153,6 +153,8 @@ swift build
 TIDEPORT_SNAPSHOTS="$PWD/build/screens" swift test -c release -Xswiftc -warnings-as-errors
 ```
 
+Run `./build.sh --check` for temporary checks or `./build.sh` for a local **Tideport Dev** app. [Development builds](CONTRIBUTING.md#build-isolation) use separate preferences, a separate library and a separate default download folder.
+
 [Contributing and screenshots](CONTRIBUTING.md) · [Build the installer](RELEASING.md) · [Roadmap](ROADMAP.md) · [Report a security issue](SECURITY.md) · [Engineering guidelines](https://github.com/barrosgusta/engineering-guidelines)
 
 ## How it works

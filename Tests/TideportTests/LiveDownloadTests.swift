@@ -5,15 +5,37 @@ import TransferCore
 
 @testable import Tideport
 
+@Test func buildIdentitiesKeepProfilesAndActivityLinksSeparate() throws {
+    let host = "io.github.barrosgusta.Tideport"
+    let release = LibraryPaths(bundleID: host)
+    let dev = LibraryPaths(bundleID: host + ".Dev")
+    #expect(release.profile == URL.applicationSupportDirectory.appending(path: "Tideport"))
+    #expect(release.downloads == URL.downloadsDirectory.appending(path: "Tideport"))
+    #expect(dev.profile == URL.applicationSupportDirectory.appending(path: "Tideport Dev"))
+    #expect(dev.downloads == URL.downloadsDirectory.appending(path: "Tideport Dev"))
+    #expect(LibraryPaths(bundleID: nil).profile == dev.profile)
+    for suffix in ["", ".Activity"] {
+        #expect(DownloadLink.scheme(for: host + suffix) == "tideport-activity")
+        #expect(DownloadLink.scheme(for: host + ".Dev" + suffix) == "tideport-dev-activity")
+    }
+    let token = UUID().uuidString
+    let other = DownloadLink.scheme == "tideport-activity" ? "tideport-dev-activity" : "tideport-activity"
+    for target in [DownloadLink.Destination.show, .download] {
+        let url = try #require(URL(string: "\(other)://\(target.rawValue)/\(token)"))
+        #expect(DownloadLink.token(url, destination: target) == nil)
+    }
+}
+
 @Test func activityLinksAcceptOnlyCanonicalControlTokens() throws {
     let token = UUID().uuidString
     let url = try #require(DownloadLink.url(token))
     #expect(DownloadLink.token(url) == token)
     #expect(DownloadLink.url("example.torrent") == nil)
     for invalid in [
-        "https://download/\(token)", "tideport-activity://start/\(token)",
-        "tideport-activity://download/another/\(token)", "tideport-activity://download/\(token)?resume=1",
-        "tideport-activity://download/all", "tideport-activity://download/\(token)#extra",
+        "https://download/\(token)", "\(DownloadLink.scheme)://start/\(token)",
+        "\(DownloadLink.scheme)://download/another/\(token)",
+        "\(DownloadLink.scheme)://download/\(token)?resume=1",
+        "\(DownloadLink.scheme)://download/all", "\(DownloadLink.scheme)://download/\(token)#extra",
     ] {
         let link = try #require(URL(string: invalid))
         #expect(DownloadLink.token(link) == nil)

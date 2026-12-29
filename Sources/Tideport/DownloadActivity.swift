@@ -35,7 +35,16 @@ struct DownloadActivityState: Codable, Hashable, Sendable {
 // Ad hoc builds can't register background actions with the system's intent service.
 // Live Activity links hand a single, opaque control back to this running app.
 enum DownloadLink {
-    static let scheme = "tideport-activity"
+    static let scheme = scheme(for: Bundle.main.bundleIdentifier)
+
+    // This file is compiled into both the host and its standalone WidgetKit extension.
+    static func scheme(for bundleID: String?) -> String {
+        switch bundleID {
+        case "io.github.barrosgusta.Tideport", "io.github.barrosgusta.Tideport.Activity":
+            "tideport-activity"
+        default: "tideport-dev-activity"
+        }
+    }
 
     enum Destination: String { case download, show }
 
